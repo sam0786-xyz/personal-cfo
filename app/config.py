@@ -67,6 +67,8 @@ FOREX_MARKUP = 1.02
 # transaction is also written to the append-only `cfo_ledger` collection.
 MAX_WALLET_TRANSACTIONS = int(os.environ.get("CFO_MAX_WALLET_TRANSACTIONS", "250"))
 MAX_PROCESSED_MESSAGE_IDS = 100
+# Bank emails whose Gemini parse failed, retried on every notification.
+MAX_PENDING_MESSAGE_IDS = 50
 
 ALLOWED_ORIGINS = [
     origin.strip()

@@ -117,7 +117,7 @@ personal-cfo/
 │   ├── llm.py               # Gemini structured-output calls (lazy client)
 │   ├── gmail_pipeline.py    # Gmail history processing + reconciliation
 │   └── routes/              # public, cfo, gmail, selfmax endpoint groups
-├── tests/                   # 122 tests: adversarial OTP cases, cascade, state, API auth
+├── tests/                   # 127 tests: adversarial OTP cases, cascade, state, API auth
 ├── static/                  # vanilla JS dashboard (no build step)
 ├── scripts/gmail_auth.py    # one-time OAuth consent flow
 └── .github/workflows/ci.yml # ruff + pytest on every push/PR
@@ -127,7 +127,7 @@ personal-cfo/
 
 ```bash
 uv sync
-uv run pytest        # 122 tests
+uv run pytest        # 127 tests
 uv run ruff check .
 ```
 

@@ -84,6 +84,7 @@ async def gmail_status(request: Request):
         "total_synced": sync_state.get("total_synced", 0),
         "label_id": sync_state.get("label_id"),
         "last_history_id": sync_state.get("last_history_id"),
+        "pending_message_count": len(sync_state.get("pending_message_ids") or []),
     }
 
 

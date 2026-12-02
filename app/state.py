@@ -64,6 +64,7 @@ DEFAULT_SYNC_STATE = {
     "watch_expiration": None,
     "label_id": None,
     "processed_message_ids": [],
+    "pending_message_ids": [],
     "last_sync_at": None,
     "total_synced": 0,
 }
@@ -215,9 +216,12 @@ def save_gmail_sync_state(sync_state: dict):
     gmail_sync_doc().set(sync_state)
 
 
-def merge_gmail_sync_state(history_id, newly_processed_ids: list[str], synced_count: int) -> dict:
+def merge_gmail_sync_state(history_id, newly_processed_ids: list[str], synced_count: int, failed_ids: list[str] = ()) -> dict:
     """Atomically merge webhook results into the sync cursor so concurrent
-    Pub/Sub deliveries cannot drop each other's dedup entries."""
+    Pub/Sub deliveries cannot drop each other's dedup entries.
+
+    ``failed_ids`` are bank emails whose parse failed; they stay in
+    ``pending_message_ids`` until a later run processes them."""
 
     def callback(txn):
         doc = gmail_sync_doc()
@@ -228,6 +232,13 @@ def merge_gmail_sync_state(history_id, newly_processed_ids: list[str], synced_co
             if message_id not in processed:
                 processed.append(message_id)
         sync_state["processed_message_ids"] = processed[-config.MAX_PROCESSED_MESSAGE_IDS:]
+        pending = []
+        for message_id in list(sync_state.get("pending_message_ids") or []) + list(failed_ids):
+            if message_id not in processed and message_id not in pending:
+                pending.append(message_id)
+        if len(pending) > config.MAX_PENDING_MESSAGE_IDS:
+            logger.error(f"Dropping {len(pending) - config.MAX_PENDING_MESSAGE_IDS} unparsed bank emails from the retry list.")
+        sync_state["pending_message_ids"] = pending[-config.MAX_PENDING_MESSAGE_IDS:]
         sync_state["last_history_id"] = history_id
         sync_state["last_sync_at"] = datetime.now(IST).isoformat()
         sync_state["total_synced"] = int(sync_state.get("total_synced", 0) or 0) + synced_count
