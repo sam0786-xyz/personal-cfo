@@ -147,6 +147,7 @@ All deployment-specific values are environment variables:
 | `SELFMAX_AUDIENCE` | for SELFMAX | ID-token audience for `/v1/selfmax/*` (e.g. `https://your-domain.com/v1/selfmax`) |
 | `SELFMAX_SERVICE_ACCOUNT` | for SELFMAX | The SELFMAX Cloud Run service account allowed to call `/v1/selfmax/*` |
 | `BANK_ALERT_SENDER` | | Bank alert address (default `alerts@axis.bank.in`) |
+| `CARD_ALERT_SENDER` | | Credit card alert address. Unset: card alerts are not read. Purchase alerts ("Debit Alert … Credit Card") are matched with a fixed pattern, no model, and kept in `cfo_state/card`, apart from the wallet balance |
 | `CFO_DEFAULT_BALANCE` | | Starting runway balance (default `5000`) |
 | `CFO_TARGET_DATE` | | Fixed runway end date (`YYYY-MM-DD`); defaults to a rolling 30-day horizon |
 | `CFO_ALLOWED_ORIGINS` | | CORS origins, comma-separated |
@@ -279,7 +280,7 @@ Settings → Action Button → Shortcut → done: press, speak, get a verdict an
 | `POST` | `/gmail-webhook` | OIDC | Pub/Sub push receiver (3-layer firewall) |
 | `POST` | `/gmail-watch` | private | Register/renew the Gmail watch |
 | `GET` | `/gmail-status` | private | Bank-sync telemetry |
-| `GET` | `/v1/selfmax/finance-summary` | SELFMAX OIDC | Aggregates only: balance, runway, this month's spending by category, review count |
+| `GET` | `/v1/selfmax/finance-summary` | SELFMAX OIDC | Aggregates only: balance, runway, this month's spending by category, review count, and card totals (available limit, this month's card spending) |
 
 Private endpoints accept `Authorization: Bearer <token>`, `X-CFO-Token: <token>`, or the session cookie. Tokens in query strings are **not** accepted server-side (they leak into access logs); the dashboard's one-time `?token=` unlock exchanges it for a cookie via `POST /auth/session` and immediately strips it from the URL.
 

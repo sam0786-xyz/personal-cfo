@@ -14,7 +14,7 @@ from google.cloud import secretmanager
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
-from app import config, llm, security, state
+from app import card, config, llm, security, state
 from app.classification import classify_transaction
 from app.normalization import (
     extract_upi_vpa,
@@ -225,6 +225,9 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
     sender = headers.get("from", "")
     subject = headers.get("subject", "")
 
+    if card.is_card_sender(sender):
+        return _process_card_message(service, msg_id, subject)
+
     if config.BANK_ALERT_SENDER not in sender.lower():
         return True, 0
 
@@ -260,3 +263,24 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
             f"via {txn_data.get('channel')} — {txn_data.get('merchant')}"
         )
     return True, int(bool(created))
+
+
+def _process_card_message(service, msg_id: str, subject: str) -> tuple[bool, int]:
+    """Card purchase alerts go to the card record, never the wallet. They are read with a
+    fixed pattern, so one that does not match is skipped rather than retried."""
+    if not card.is_card_alert_subject(subject):
+        logger.info(f"Card email skipped by subject: {subject[:50]}...")
+        return True, 0
+    try:
+        full_msg = service.users().messages().get(userId="me", id=msg_id, format="full").execute()
+    except Exception as body_err:
+        logger.warning(f"Skipping body fetch for {msg_id}: {body_err}")
+        return True, 0
+    alert = card.parse_card_alert(security.sanitize_body(extract_email_body(full_msg.get("payload", {}))))
+    if alert is None:
+        logger.warning(f"Card alert {msg_id} did not match the expected wording; skipped.")
+        return True, 0
+    created = card.record_card_alert(alert)
+    if created:
+        logger.info(f"Card sync: purchase ₹{alert['amount']}")
+    return True, int(created)
