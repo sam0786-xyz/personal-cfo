@@ -176,71 +176,87 @@ def process_history_update(history_id) -> dict:
     )
     history_list = history_response.get("history", [])
 
-    # Gmail label filters are treated as best-effort (Layer 1); the
-    # deterministic gates below are what actually guarantee OTP safety.
+    # Bank emails whose parse failed earlier are retried by ID first. Gmail
+    # message IDs stay valid, unlike history cursors, so the cursor still advances.
+    candidate_ids = list(sync_state.get("pending_message_ids") or []) + [
+        msg_added["message"]["id"]
+        for history_item in history_list
+        for msg_added in history_item.get("messagesAdded", [])
+    ]
+
     newly_processed: list[str] = []
+    failed: list[str] = []
     processed_count = 0
 
-    for history_item in history_list:
-        for msg_added in history_item.get("messagesAdded", []):
-            msg_id = msg_added["message"]["id"]
-
-            if msg_id in processed_ids or msg_id in newly_processed:
-                continue
-
-            try:
-                # Headers only — the body is fetched only after the subject gate.
-                msg_meta = (
-                    service.users()
-                    .messages()
-                    .get(userId="me", id=msg_id, format="metadata", metadataHeaders=["From", "Subject"])
-                    .execute()
-                )
-            except Exception as fetch_err:
-                logger.warning(f"Skipping message {msg_id}: {fetch_err}")
-                newly_processed.append(msg_id)
-                continue
-
-            headers = {h["name"].lower(): h["value"] for h in msg_meta.get("payload", {}).get("headers", [])}
-            sender = headers.get("from", "")
-            subject = headers.get("subject", "")
-
-            if config.BANK_ALERT_SENDER not in sender.lower():
-                newly_processed.append(msg_id)
-                continue
-
-            # Layer 2: subject-line gate.
-            if not security.is_safe_transaction_email(subject):
-                logger.info(f"Layer 2 blocked: {subject[:50]}...")
-                newly_processed.append(msg_id)
-                continue
-
-            try:
-                full_msg = service.users().messages().get(userId="me", id=msg_id, format="full").execute()
-            except Exception as body_err:
-                logger.warning(f"Skipping body fetch for {msg_id}: {body_err}")
-                newly_processed.append(msg_id)
-                continue
-
-            body_text = extract_email_body(full_msg.get("payload", {}))
-            if not body_text:
-                newly_processed.append(msg_id)
-                continue
-
-            # Layer 3: redact OTP-shaped content before the LLM sees anything.
-            safe_body_text = security.sanitize_body(body_text)
-
-            txn_data = llm.parse_bank_email(safe_body_text)
-            if txn_data:
-                _, created = reconcile_bank_transaction(txn_data, safe_body_text)
-                if created:
-                    processed_count += 1
-                    logger.info(
-                        f"Bank sync: {txn_data.get('type')} ₹{txn_data.get('amount')} "
-                        f"via {txn_data.get('channel')} — {txn_data.get('merchant')}"
-                    )
-
+    for msg_id in candidate_ids:
+        if msg_id in processed_ids or msg_id in newly_processed or msg_id in failed:
+            continue
+        done, created = _process_message(service, msg_id)
+        if done:
             newly_processed.append(msg_id)
+            processed_count += created
+        else:
+            failed.append(msg_id)
 
-    state.merge_gmail_sync_state(history_id, newly_processed, processed_count)
-    return {"status": "success", "processed": processed_count}
+    state.merge_gmail_sync_state(history_id, newly_processed, processed_count, failed)
+    return {"status": "success", "processed": processed_count, "pending": len(failed)}
+
+
+def _process_message(service, msg_id: str) -> tuple[bool, int]:
+    """Run one message through the security gates and reconcile it.
+
+    Returns ``(done, created)``. ``done`` is False only when a bank email passed
+    the gates but Gemini could not parse it, so it should be retried.
+    Gmail label filters are treated as best-effort (Layer 1); the
+    deterministic gates below are what actually guarantee OTP safety."""
+    try:
+        # Headers only — the body is fetched only after the subject gate.
+        msg_meta = (
+            service.users()
+            .messages()
+            .get(userId="me", id=msg_id, format="metadata", metadataHeaders=["From", "Subject"])
+            .execute()
+        )
+    except Exception as fetch_err:
+        logger.warning(f"Skipping message {msg_id}: {fetch_err}")
+        return True, 0
+
+    headers = {h["name"].lower(): h["value"] for h in msg_meta.get("payload", {}).get("headers", [])}
+    sender = headers.get("from", "")
+    subject = headers.get("subject", "")
+
+    if config.BANK_ALERT_SENDER not in sender.lower():
+        return True, 0
+
+    # Layer 2: subject-line gate.
+    if not security.is_safe_transaction_email(subject):
+        logger.info(f"Layer 2 blocked: {subject[:50]}...")
+        return True, 0
+
+    try:
+        full_msg = service.users().messages().get(userId="me", id=msg_id, format="full").execute()
+    except Exception as body_err:
+        logger.warning(f"Skipping body fetch for {msg_id}: {body_err}")
+        return True, 0
+
+    body_text = extract_email_body(full_msg.get("payload", {}))
+    if not body_text:
+        return True, 0
+
+    # Layer 3: redact OTP-shaped content before the LLM sees anything.
+    safe_body_text = security.sanitize_body(body_text)
+
+    txn_data = llm.parse_bank_email(safe_body_text)
+    if not txn_data:
+        # Gemini failed (bad key, outage, quota): keep the email for retry
+        # instead of marking it processed, so the transaction is not lost.
+        logger.warning(f"Bank email {msg_id} could not be parsed; will retry on the next notification.")
+        return False, 0
+
+    _, created = reconcile_bank_transaction(txn_data, safe_body_text)
+    if created:
+        logger.info(
+            f"Bank sync: {txn_data.get('type')} ₹{txn_data.get('amount')} "
+            f"via {txn_data.get('channel')} — {txn_data.get('merchant')}"
+        )
+    return True, int(bool(created))
