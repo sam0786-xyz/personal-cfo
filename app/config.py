@@ -16,7 +16,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 # --- Core services ---
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
 GCP_PROJECT = os.environ.get("GCP_PROJECT")  # falls back to ambient credentials
 
 # --- Private access ---

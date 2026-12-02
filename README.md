@@ -40,7 +40,7 @@ graph TB
     end
 
     subgraph "Core Engine"
-        GEM["Gemini 2.5 Flash<br/>(schema-constrained output)"]
+        GEM["Gemini 4 Hydrogen<br/>(schema-constrained output)"]
         CLS["Classification cascade<br/>learned → keyword → recurring → LLM → human review"]
         FS["Firestore<br/>(transactional wallet + append-only ledger)"]
         SM["Secret Manager"]
@@ -117,7 +117,7 @@ personal-cfo/
 │   ├── llm.py               # Gemini structured-output calls (lazy client)
 │   ├── gmail_pipeline.py    # Gmail history processing + reconciliation
 │   └── routes/              # public, cfo, gmail, selfmax endpoint groups
-├── tests/                   # 121 tests: adversarial OTP cases, cascade, state, API auth
+├── tests/                   # 122 tests: adversarial OTP cases, cascade, state, API auth
 ├── static/                  # vanilla JS dashboard (no build step)
 ├── scripts/gmail_auth.py    # one-time OAuth consent flow
 └── .github/workflows/ci.yml # ruff + pytest on every push/PR
@@ -127,7 +127,7 @@ personal-cfo/
 
 ```bash
 uv sync
-uv run pytest        # 121 tests
+uv run pytest        # 122 tests
 uv run ruff check .
 ```
 
@@ -150,7 +150,7 @@ All deployment-specific values are environment variables:
 | `CFO_DEFAULT_BALANCE` | | Starting runway balance (default `5000`) |
 | `CFO_TARGET_DATE` | | Fixed runway end date (`YYYY-MM-DD`); defaults to a rolling 30-day horizon |
 | `CFO_ALLOWED_ORIGINS` | | CORS origins, comma-separated |
-| `GEMINI_MODEL` | | Model override (default `gemini-2.5-flash`) |
+| `GEMINI_MODEL` | | Model override (default `gemini-4-hydrogen`). Calls set `thinking_level=low`, which needs a model that supports thinking levels |
 
 Seed values for the liquidity/synthetic-asset models (`CFO_LIQUID_SEED_PRINCIPAL`, `CFO_SEED_AXIS_EDGE_POINTS`, `CFO_SEED_GITHUB_CREDITS_USD`, `CFO_DEFAULT_API_BURN_USD`) all default to zero.
 
@@ -278,7 +278,7 @@ Private endpoints accept `Authorization: Bearer <token>`, `X-CFO-Token: <token>`
 
 ## Stack
 
-Python 3.13 · FastAPI · Gemini 2.5 Flash (schema-constrained output) · Cloud Firestore · Gmail API + Pub/Sub · Secret Manager · Cloud Scheduler · Cloud Run · vanilla HTML/CSS/JS · uv · pytest + ruff + GitHub Actions
+Python 3.13 · FastAPI · Gemini 4 Hydrogen (schema-constrained output) · Cloud Firestore · Gmail API + Pub/Sub · Secret Manager · Cloud Scheduler · Cloud Run · vanilla HTML/CSS/JS · uv · pytest + ruff + GitHub Actions
 
 ## License
 
