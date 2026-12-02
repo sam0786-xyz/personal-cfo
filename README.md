@@ -206,7 +206,7 @@ PUBSUB_SERVICE_ACCOUNT=pubsub-push@YOUR_PROJECT.iam.gserviceaccount.com
 
 1. Google Cloud Console → Credentials → Create OAuth Client → **Desktop app**
 2. Save the JSON as `scripts/client_secret.json` (git-ignored)
-3. Add your Gmail as a test user on the OAuth consent screen
+3. Add your Gmail as a test user, then **publish the app** (Google Auth Platform → Audience → Publish app). While the app is in *Testing*, Google expires Gmail refresh tokens after 7 days and sync stops with `invalid_grant`. A published but unverified app is fine for your own account.
 4. Run `python scripts/gmail_auth.py` and store the printed secrets:
 
 ```bash
@@ -214,6 +214,8 @@ echo -n "REFRESH_TOKEN" | gcloud secrets create gmail-refresh-token --data-file=
 echo -n "CLIENT_ID"     | gcloud secrets create gmail-client-id --data-file=-
 echo -n "CLIENT_SECRET" | gcloud secrets create gmail-client-secret --data-file=-
 ```
+
+To re-authorize later (for example after `invalid_grant`), run the script again and add a new version instead: `echo -n "REFRESH_TOKEN" | gcloud secrets versions add gmail-refresh-token --data-file=-`, then `POST /gmail-watch`.
 
 #### 4. Gmail filter (Layer 1)
 
@@ -238,6 +240,13 @@ gcloud scheduler jobs create http renew-gmail-watch \
     --uri="https://your-domain.com/gmail-watch" \
     --http-method=POST \
     --headers="Authorization=Bearer $CFO_ACCESS_TOKEN"
+```
+
+The job stores the access token in its own config. If you rotate `CFO_ACCESS_TOKEN`, update the job too, or every renewal gets `401` and the watch lapses after 7 days:
+
+```bash
+gcloud scheduler jobs update http renew-gmail-watch --location us-central1 \
+    --update-headers="Authorization=Bearer $CFO_ACCESS_TOKEN"
 ```
 
 </details>
