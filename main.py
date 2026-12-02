@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app import config
-from app.routes import cfo, gmail, public
+from app.routes import cfo, gmail, public, selfmax
 
 logging.basicConfig(level=logging.INFO)
 
@@ -50,6 +50,7 @@ async def add_security_headers(request, call_next):
 app.include_router(public.router)
 app.include_router(cfo.router)
 app.include_router(gmail.router)
+app.include_router(selfmax.router)
 
 os.makedirs("static", exist_ok=True)
 app.mount("/", StaticFiles(directory="static", html=True), name="static")

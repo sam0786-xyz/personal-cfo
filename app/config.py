@@ -31,6 +31,12 @@ PUBSUB_AUDIENCE = os.environ.get("PUBSUB_AUDIENCE")
 PUBSUB_SERVICE_ACCOUNT = os.environ.get("PUBSUB_SERVICE_ACCOUNT")
 PUBSUB_TOPIC = os.environ.get("PUBSUB_TOPIC", "gmail-bank-alerts")
 
+# --- SELFMAX service-to-service access ---
+# /v1/selfmax/* requires a Google ID token with this audience, issued to this
+# service account. Both must be set; otherwise those endpoints refuse requests.
+SELFMAX_AUDIENCE = os.environ.get("SELFMAX_AUDIENCE")
+SELFMAX_SERVICE_ACCOUNT = os.environ.get("SELFMAX_SERVICE_ACCOUNT")
+
 # --- Bank pipeline ---
 BANK_ALERT_SENDER = os.environ.get("BANK_ALERT_SENDER", "alerts@axis.bank.in").lower()
 

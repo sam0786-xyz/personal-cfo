@@ -116,8 +116,8 @@ personal-cfo/
 │   ├── agent.py             # CFO decision math (pure, unit-tested)
 │   ├── llm.py               # Gemini structured-output calls (lazy client)
 │   ├── gmail_pipeline.py    # Gmail history processing + reconciliation
-│   └── routes/              # public, cfo, gmail endpoint groups
-├── tests/                   # 111 tests: adversarial OTP cases, cascade, state, API auth
+│   └── routes/              # public, cfo, gmail, selfmax endpoint groups
+├── tests/                   # 121 tests: adversarial OTP cases, cascade, state, API auth
 ├── static/                  # vanilla JS dashboard (no build step)
 ├── scripts/gmail_auth.py    # one-time OAuth consent flow
 └── .github/workflows/ci.yml # ruff + pytest on every push/PR
@@ -127,7 +127,7 @@ personal-cfo/
 
 ```bash
 uv sync
-uv run pytest        # 111 tests
+uv run pytest        # 121 tests
 uv run ruff check .
 ```
 
@@ -144,6 +144,8 @@ All deployment-specific values are environment variables:
 | `CFO_ACCESS_TOKEN` | ✅ | Private dashboard token (or `CFO_AUTH_DISABLED=true` locally) |
 | `PUBSUB_AUDIENCE` | recommended | OIDC audience for webhook verification (your webhook URL) |
 | `PUBSUB_SERVICE_ACCOUNT` | recommended | Pins the webhook caller identity |
+| `SELFMAX_AUDIENCE` | for SELFMAX | ID-token audience for `/v1/selfmax/*` (e.g. `https://your-domain.com/v1/selfmax`) |
+| `SELFMAX_SERVICE_ACCOUNT` | for SELFMAX | The SELFMAX Cloud Run service account allowed to call `/v1/selfmax/*` |
 | `BANK_ALERT_SENDER` | | Bank alert address (default `alerts@axis.bank.in`) |
 | `CFO_DEFAULT_BALANCE` | | Starting runway balance (default `5000`) |
 | `CFO_TARGET_DATE` | | Fixed runway end date (`YYYY-MM-DD`); defaults to a rolling 30-day horizon |
@@ -268,8 +270,11 @@ Settings → Action Button → Shortcut → done: press, speak, get a verdict an
 | `POST` | `/gmail-webhook` | OIDC | Pub/Sub push receiver (3-layer firewall) |
 | `POST` | `/gmail-watch` | private | Register/renew the Gmail watch |
 | `GET` | `/gmail-status` | private | Bank-sync telemetry |
+| `GET` | `/v1/selfmax/finance-summary` | SELFMAX OIDC | Aggregates only: balance, runway, this month's spending by category, review count |
 
 Private endpoints accept `Authorization: Bearer <token>`, `X-CFO-Token: <token>`, or the session cookie. Tokens in query strings are **not** accepted server-side (they leak into access logs); the dashboard's one-time `?token=` unlock exchanges it for a cookie via `POST /auth/session` and immediately strips it from the URL.
+
+`/v1/selfmax/*` endpoints accept only a Google-signed ID token issued to `SELFMAX_SERVICE_ACCOUNT` with audience `SELFMAX_AUDIENCE`; the private dashboard token is rejected. If either variable is unset they return `503`. The token must carry verified `email` claims, which the check pins to that service account.
 
 ## Stack
 
