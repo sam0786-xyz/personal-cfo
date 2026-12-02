@@ -39,6 +39,8 @@ SELFMAX_SERVICE_ACCOUNT = os.environ.get("SELFMAX_SERVICE_ACCOUNT")
 
 # --- Bank pipeline ---
 BANK_ALERT_SENDER = os.environ.get("BANK_ALERT_SENDER", "alerts@axis.bank.in").lower()
+# Credit card purchase alerts (see app/card.py). Empty: card alerts are not read.
+CARD_ALERT_SENDER = os.environ.get("CARD_ALERT_SENDER", "").lower()
 
 # --- Runway model ---
 DEFAULT_BALANCE = int(os.environ.get("CFO_DEFAULT_BALANCE", "5000"))

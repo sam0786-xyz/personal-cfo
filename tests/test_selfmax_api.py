@@ -95,8 +95,9 @@ class TestAccess:
         body = response.json()
         assert set(body) == {
             "schema_version", "current_balance", "days_left", "month", "spending_by_category",
-            "spending_complete", "pending_review_count", "data_updated_at",
+            "spending_complete", "pending_review_count", "data_updated_at", "card",
         }
+        assert body["card"] is None  # no card alert read yet
         assert body["current_balance"] == 4200
         assert body["spending_by_category"] == {"Food": 300}
         assert body["pending_review_count"] == 1
