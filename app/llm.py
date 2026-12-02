@@ -47,6 +47,10 @@ SAFETY_SETTINGS = [
     ),
 ]
 
+# Gemini 4 models default to "high" thinking, and thinking tokens are billed as
+# output. These calls are extraction and classification, so keep it low.
+THINKING_CONFIG = types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
+
 
 class BankTransaction(BaseModel):
     amount: int
@@ -108,6 +112,7 @@ def parse_bank_email(body_text: str) -> dict | None:
                 response_mime_type="application/json",
                 response_schema=BankTransaction,
                 safety_settings=SAFETY_SETTINGS,
+                thinking_config=THINKING_CONFIG,
             ),
         )
         return json.loads(response.text.strip())
@@ -139,6 +144,7 @@ def classify_structured_transaction(sanitized_payload: dict, categories: set[str
                 system_instruction=system_prompt,
                 response_mime_type="application/json",
                 response_schema=TransactionClassification,
+                thinking_config=THINKING_CONFIG,
             ),
         )
         return json.loads(response.text.strip())
@@ -160,6 +166,7 @@ def run_agent_decision(prompt_text: str, system_instruction: str) -> dict:
             response_mime_type="application/json",
             response_schema=AgentDecision,
             safety_settings=SAFETY_SETTINGS,
+            thinking_config=THINKING_CONFIG,
         ),
     )
     return json.loads(response.text.strip())
