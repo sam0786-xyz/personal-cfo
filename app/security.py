@@ -95,6 +95,32 @@ def verify_pubsub_push(request: Request):
             raise HTTPException(status_code=403, detail="Unexpected Pub/Sub caller identity.")
 
 
+# --- SELFMAX service-to-service verification ---
+
+
+def require_selfmax_caller(request: Request):
+    """Allow only the SELFMAX service account, identified by a Google-signed
+    ID token. Fails closed: unlike the Pub/Sub webhook, there is no
+    unverified mode, and the private dashboard token is not accepted."""
+    if not config.SELFMAX_AUDIENCE or not config.SELFMAX_SERVICE_ACCOUNT:
+        raise HTTPException(status_code=503, detail="SELFMAX access is not configured.")
+
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing SELFMAX identity token.")
+    token = auth_header[7:].strip()
+    try:
+        claims = id_token.verify_oauth2_token(token, google_requests.Request(), audience=config.SELFMAX_AUDIENCE)
+    except Exception as exc:
+        logger.warning(f"Rejected SELFMAX request with invalid identity token: {exc}")
+        raise HTTPException(status_code=401, detail="Invalid SELFMAX identity token.") from exc
+
+    email = str(claims.get("email", "")).lower()
+    if not claims.get("email_verified") or email != config.SELFMAX_SERVICE_ACCOUNT.lower():
+        logger.warning(f"Rejected SELFMAX request from unexpected identity: {email or 'unknown'}")
+        raise HTTPException(status_code=403, detail="Unexpected SELFMAX caller identity.")
+
+
 # --- Layer 2: subject-line gate (deterministic) ---
 
 TRANSACTION_KEYWORDS = [

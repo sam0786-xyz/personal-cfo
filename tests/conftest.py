@@ -11,6 +11,8 @@ os.environ["GCP_PROJECT"] = "test-project"
 os.environ["CFO_TARGET_DATE"] = ""
 os.environ["PUBSUB_AUDIENCE"] = ""
 os.environ["PUBSUB_SERVICE_ACCOUNT"] = ""
+os.environ["SELFMAX_AUDIENCE"] = ""
+os.environ["SELFMAX_SERVICE_ACCOUNT"] = ""
 
 import pytest  # noqa: E402
 
