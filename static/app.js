@@ -220,7 +220,8 @@ document.addEventListener("DOMContentLoaded", () => {
             : '<p class="empty-copy">None yet. Sorting a payment in Needs review teaches its payee.</p>';
 
         const reviewTx = transactions.filter((tx) => tx.needs_review && tx.action_taken === "BANK_DEBIT");
-        reviewCountEl.textContent = reviewTx.length;
+        reviewCountEl.textContent = `${reviewTx.length} open`;
+        reviewCountEl.toggleAttribute("data-zero", reviewTx.length === 0);
         reviewListEl.innerHTML = reviewTx.length
             ? reviewTx.map(renderReviewCard).join("")
             : '<p class="empty-copy">Nothing to sort. New payments the CFO is unsure about appear here.</p>';
@@ -280,7 +281,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }));
         const dLine = points.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
         const dArea = `M ${points[0].x} ${svgHeight} L ${points.map((p) => `${p.x} ${p.y}`).join(" L ")} L ${points[points.length - 1].x} ${svgHeight} Z`;
-        runwayChartEl.innerHTML = `<path class="chart-area" d="${dArea}"></path><path class="chart-line" d="${dLine}"></path>`;
+        runwayChartEl.innerHTML = `
+            <defs><linearGradient id="runwayFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="currentColor" stop-opacity="0.28"></stop>
+                <stop offset="1" stop-color="currentColor" stop-opacity="0"></stop>
+            </linearGradient></defs>
+            <path class="chart-area" d="${dArea}"></path><path class="chart-line" d="${dLine}"></path>`;
     };
 
     const fetchState = async () => {

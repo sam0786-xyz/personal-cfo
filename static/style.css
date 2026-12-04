@@ -1,6 +1,7 @@
-/* AgentCFO: the ledger of one bank account, read like a passbook.
-   Shares SELFMAX's system: warm graphite neutrals, one ember accent, Instrument Sans with
-   Instrument Serif for the balance, light and dark by system setting. */
+/* AgentCFO: a dark finance cockpit for one bank account.
+   Near-black surfaces with hairline borders, Inter for reading, JetBrains Mono for labels and
+   figures. Colour always means the same thing: emerald is money in and room to spend, indigo is
+   money owed to you, crimson is money out or spends refused, amber is something to review. */
 
 /* Classes below set display, which would otherwise override the hidden attribute. */
 [hidden] {
@@ -8,45 +9,29 @@
 }
 
 :root {
-    color-scheme: light dark;
-    --surface: #f7f6f3;
-    --card: #ffffff;
-    --card-low: #f2f1ed;
-    --card-high: #e9e7e2;
-    --text: #1c1a17;
-    --muted: #57534c;
-    --faint: #7a756d;
-    --border: rgba(28, 26, 23, 0.1);
-    --primary: #b4520c;
-    --on-primary: #ffffff;
-    --primary-soft: rgba(180, 82, 12, 0.1);
-    --positive: #16803c;
-    --negative: #c2352b;
-    --shadow: 0 1px 2px rgba(28, 26, 23, 0.05);
-    --radius-card: 14px;
+    color-scheme: dark;
+    --bg: #09090b;
+    --card: #111114;
+    --card-low: #0c0c0e;
+    --card-high: #1c1c21;
+    --border: rgba(255, 255, 255, 0.07);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --faint: #71717a;
+    --positive: #34d399;
+    --positive-soft: rgba(52, 211, 153, 0.1);
+    --info: #818cf8;
+    --info-soft: rgba(129, 140, 248, 0.12);
+    --negative: #fb7185;
+    --negative-soft: rgba(251, 113, 133, 0.1);
+    --warning: #fbbf24;
+    --warning-soft: rgba(251, 191, 36, 0.12);
+    --radius-card: 18px;
     --radius-field: 10px;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
-    --font-body: "Instrument Sans", system-ui, -apple-system, sans-serif;
-    --font-title: "Instrument Serif", Georgia, serif;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root {
-        --surface: #121110;
-        --card: #1a1917;
-        --card-low: #161514;
-        --card-high: #262421;
-        --text: #ecebe7;
-        --muted: #a8a59e;
-        --faint: #858179;
-        --border: rgba(236, 235, 231, 0.09);
-        --primary: #f0a24f;
-        --on-primary: #1f1306;
-        --primary-soft: rgba(240, 162, 79, 0.12);
-        --positive: #4cc38a;
-        --negative: #f0786d;
-        --shadow: none;
-    }
+    --font-body: "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
@@ -55,7 +40,10 @@
 
 body {
     margin: 0;
-    background: var(--surface);
+    background:
+        radial-gradient(60rem 28rem at 50% -12rem, rgba(129, 140, 248, 0.09), transparent 70%),
+        var(--bg);
+    background-attachment: fixed;
     color: var(--text);
     font-family: var(--font-body);
     font-size: 16px;
@@ -64,18 +52,21 @@ body {
     -webkit-tap-highlight-color: transparent;
 }
 
+::selection {
+    background: var(--info-soft);
+}
+
 h1,
 h2 {
     margin: 0;
     font-weight: 600;
+    letter-spacing: -0.01em;
 }
 
 h1 {
-    font-family: var(--font-title);
-    font-weight: 400;
-    font-size: 40px;
-    line-height: 44px;
-    letter-spacing: -0.01em;
+    font-size: 32px;
+    line-height: 38px;
+    letter-spacing: -0.02em;
 }
 
 h2 {
@@ -88,7 +79,7 @@ p {
 }
 
 :focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--info);
     outline-offset: 2px;
 }
 
@@ -96,25 +87,57 @@ p {
     color: var(--muted);
 }
 
-.faint {
-    color: var(--faint);
-}
-
 .small {
     font-size: 14px;
     line-height: 20px;
 }
 
-.label {
-    font-size: 13px;
-    line-height: 20px;
+.positive {
+    color: var(--positive);
+}
+
+.info {
+    color: var(--info);
+}
+
+.negative {
+    color: var(--negative);
+}
+
+/* Small uppercase mono labels: the cockpit's voice. */
+.eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 3px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 /* --- Page --- */
 
 .page {
-    max-width: 30rem;
+    max-width: 32rem;
     margin: 0 auto;
     min-height: 100dvh;
     padding: 0 max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
@@ -125,65 +148,67 @@ p {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: max(16px, env(safe-area-inset-top)) 4px 16px;
+    padding: max(18px, env(safe-area-inset-top)) 2px 18px;
 }
 
 .brand {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    font-weight: 600;
-    font-size: 17px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 0.02em;
+}
+
+.brand-accent {
+    color: var(--info);
 }
 
 .mark {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: var(--text);
-    color: var(--surface);
+    width: 30px;
+    height: 30px;
+    margin-right: 10px;
+    border-radius: 9px;
+    background: var(--info-soft);
+    border: 1px solid rgba(129, 140, 248, 0.3);
+    color: var(--info);
     font-size: 16px;
     font-weight: 600;
 }
 
-.sync {
-    font-size: 13px;
-    line-height: 20px;
-    color: var(--faint);
-    font-variant-numeric: tabular-nums;
+.sync::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--faint);
 }
 
 .sync.active {
-    color: var(--muted);
+    border-color: rgba(52, 211, 153, 0.35);
+    background: var(--positive-soft);
+    color: var(--positive);
 }
 
 .sync.active::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: 6px;
-    border-radius: 50%;
     background: var(--positive);
-    vertical-align: 1px;
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
 }
 
 .layout,
 .public-main {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
 }
 
 .card {
-    background: var(--card);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 40%), var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow);
-    padding: 16px;
+    padding: 18px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -192,15 +217,19 @@ p {
 
 .section-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
 }
 
 .count {
-    font-size: 13px;
-    color: var(--faint);
-    font-variant-numeric: tabular-nums;
+    border-color: rgba(251, 191, 36, 0.35);
+    background: var(--warning-soft);
+    color: var(--warning);
+}
+
+.count:is(:empty, [data-zero]) {
+    display: none;
 }
 
 .page-footer {
@@ -217,15 +246,15 @@ p {
     font-weight: 600;
     min-height: 44px;
     padding: 10px 16px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-field);
-    background: var(--card);
+    background: var(--card-high);
     color: var(--text);
     cursor: pointer;
     touch-action: manipulation;
     transition:
         background-color 140ms var(--ease),
-        border-color 140ms var(--ease),
+        opacity 140ms var(--ease),
         transform 140ms var(--ease);
 }
 
@@ -234,15 +263,13 @@ p {
 }
 
 .btn-primary {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: var(--on-primary);
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
 }
 
 .btn-primary:disabled {
-    background: var(--card-high);
-    border-color: var(--card-high);
-    color: var(--faint);
+    opacity: 0.5;
     cursor: default;
 }
 
@@ -254,6 +281,16 @@ p {
     font-weight: 500;
 }
 
+@media (hover: hover) {
+    .btn-primary:hover:not(:disabled) {
+        opacity: 0.9;
+    }
+
+    .btn-text:hover {
+        color: var(--negative);
+    }
+}
+
 input,
 select {
     font: inherit;
@@ -262,46 +299,35 @@ select {
     min-width: 0;
     min-height: 44px;
     padding: 10px 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-field);
     background: var(--card-low);
     color: var(--text);
     transition: border-color 140ms var(--ease);
 }
 
+input::placeholder {
+    color: var(--faint);
+}
+
 input:focus,
 select:focus {
     outline: none;
-    border-color: var(--primary);
-    box-shadow: 0 0 0 3px var(--primary-soft);
+    border-color: var(--info);
+    box-shadow: 0 0 0 3px var(--info-soft);
 }
 
 /* --- Public page --- */
 
-.public-main {
-    padding-top: 24px;
-}
-
 .unlock {
-    gap: 16px;
+    gap: 14px;
     padding: 24px 20px;
 }
 
 .unlock-form {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-}
-
-.unlock-form label {
-    font-size: 14px;
-    font-weight: 500;
-}
-
-.unlock-row {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px;
+    gap: 10px;
 }
 
 .form-error {
@@ -332,100 +358,142 @@ select:focus {
     color: var(--muted);
 }
 
-/* --- Balance --- */
+/* --- Hero: balance, days left, the three figures, the runway --- */
 
-.balance-head {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
+.hero {
+    align-items: center;
+    text-align: center;
+    padding: 24px 18px 0;
+    overflow: hidden;
+    gap: 10px;
+}
+
+.days {
+    color: var(--text);
 }
 
 .balance {
     display: flex;
     align-items: baseline;
-    gap: 4px;
-    font-family: var(--font-title);
-    font-size: 56px;
+    gap: 6px;
+    margin: 2px 0 6px;
+    font-size: 54px;
     line-height: 60px;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: -0.035em;
     font-variant-numeric: tabular-nums;
 }
 
 .balance .currency {
-    font-size: 32px;
-    color: var(--muted);
-}
-
-.chart-container svg {
-    display: block;
-    width: 100%;
-    height: 56px;
-}
-
-.chart-area {
-    fill: var(--primary-soft);
-    opacity: 0.5;
-}
-
-.chart-line {
-    fill: none;
-    stroke: var(--primary);
-    stroke-width: 1.5;
-    vector-effect: non-scaling-stroke;
+    font-size: 30px;
+    font-weight: 500;
+    color: var(--faint);
 }
 
 .figures {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
+    width: 100%;
     margin: 0;
-    padding-top: 12px;
     border-top: 1px solid var(--border);
 }
 
+.figures > div {
+    padding: 14px 4px;
+}
+
+.figures > div + div {
+    border-left: 1px solid var(--border);
+}
+
 .figures dt {
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 14px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
 }
 
 .figures dd {
-    margin: 2px 0 0;
-    font-size: 19px;
-    line-height: 26px;
-    font-weight: 500;
+    margin: 6px 0 0;
+    font-family: var(--font-mono);
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+}
+
+.figures dd small {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.7;
 }
 
 .owed {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 16px;
-    font-size: 14px;
-    line-height: 20px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
+    justify-content: center;
+    gap: 6px;
 }
 
 .owed:empty {
     display: none;
 }
 
+.owed span {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--info-soft);
+    color: var(--info);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+}
+
 .notice {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    width: 100%;
     padding: 10px 12px;
+    border: 1px solid rgba(251, 191, 36, 0.25);
     border-radius: var(--radius-field);
-    background: var(--card-low);
+    background: var(--warning-soft);
     font-size: 14px;
     line-height: 20px;
     color: var(--muted);
+    text-align: left;
 }
 
 .notice strong {
-    color: var(--text);
+    color: var(--warning);
     font-weight: 600;
+}
+
+/* The runway sits flush with the card's bottom edge. */
+.chart-container {
+    width: calc(100% + 36px);
+    margin: 4px -18px 0;
+}
+
+.chart-container svg {
+    display: block;
+    width: 100%;
+    height: 64px;
+    color: var(--info);
+}
+
+.chart-area {
+    fill: url(#runwayFill);
+}
+
+.chart-line {
+    fill: none;
+    stroke: var(--info);
+    stroke-width: 1.75;
+    vector-effect: non-scaling-stroke;
 }
 
 /* --- Review queue --- */
@@ -433,14 +501,18 @@ select:focus {
 .review-list {
     display: flex;
     flex-direction: column;
+    gap: 10px;
 }
 
 .review-card {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 8px 12px;
-    padding: 14px 0;
-    border-top: 1px solid var(--border);
+    gap: 8px 10px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--warning);
+    border-radius: 12px;
+    background: var(--card-low);
 }
 
 .review-head {
@@ -451,22 +523,25 @@ select:focus {
 }
 
 .review-merchant {
-    font-weight: 500;
+    font-weight: 600;
     overflow-wrap: anywhere;
 }
 
 .review-amount {
-    font-weight: 500;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--negative);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
 .review-meta {
     grid-column: 1 / -1;
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 12px;
     line-height: 18px;
     color: var(--faint);
-    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
 }
 
 .empty-copy {
@@ -474,7 +549,7 @@ select:focus {
     color: var(--muted);
 }
 
-/* --- Category spend and learned payees --- */
+/* --- Category spend and learned vendors --- */
 
 .category-list,
 .rule-list {
@@ -486,15 +561,22 @@ select:focus {
 .rule-row {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 4px 12px;
-    padding: 10px 0;
+    gap: 6px 12px;
+    padding: 11px 0;
     border-bottom: 1px solid var(--border);
-    font-variant-numeric: tabular-nums;
 }
 
 .category-row:last-child,
 .rule-row:last-child {
     border-bottom: 0;
+}
+
+.category-row > span:nth-child(2),
+.rule-meta {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
 }
 
 .category-bar {
@@ -508,16 +590,12 @@ select:focus {
 .category-bar span {
     display: block;
     height: 100%;
-    background: var(--muted);
+    border-radius: 2px;
+    background: var(--faint);
 }
 
 .category-row:first-child .category-bar span {
-    background: var(--primary);
-}
-
-.rule-meta {
-    color: var(--muted);
-    font-size: 14px;
+    background: var(--info);
 }
 
 details > summary {
@@ -555,7 +633,7 @@ details[open] > summary {
     margin-bottom: 8px;
 }
 
-/* --- Transactions, passbook style: what happened, then the balance after it --- */
+/* --- Audit feed: what happened, then the balance after it --- */
 
 .ledger {
     display: flex;
@@ -565,10 +643,29 @@ details[open] > summary {
 .txn {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 2px 12px;
-    padding: 12px 0;
+    gap: 3px 12px;
+    padding: 12px 0 12px 12px;
     border-bottom: 1px solid var(--border);
-    font-variant-numeric: tabular-nums;
+    position: relative;
+}
+
+.txn::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 16px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--faint);
+}
+
+.txn:has(.txn-amount.out)::before {
+    background: var(--negative);
+}
+
+.txn:has(.txn-amount.in)::before {
+    background: var(--positive);
 }
 
 .txn:last-child {
@@ -582,44 +679,60 @@ details[open] > summary {
 
 .txn-amount {
     text-align: right;
-    font-weight: 500;
+    font-family: var(--font-mono);
+    font-weight: 600;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.txn-amount.out {
+    color: var(--negative);
 }
 
 .txn-amount.in {
     color: var(--positive);
 }
 
+/* Labels such as "Talked out of" in place of an amount. */
+.txn-amount:not(.in, .out) {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
 .txn-meta,
+.txn-after,
 .txn-note {
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 12px;
     line-height: 18px;
     color: var(--faint);
+    font-variant-numeric: tabular-nums;
 }
 
 .txn-note {
     grid-column: 1 / -1;
+    font-family: var(--font-body);
+    font-size: 13px;
     color: var(--muted);
 }
 
 .txn-after {
     text-align: right;
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--faint);
     white-space: nowrap;
 }
 
 .txn.review .txn-meta::after {
-    content: " · To review";
-    color: var(--primary);
+    content: " · TO REVIEW";
+    color: var(--warning);
 }
 
-/* --- Wide screens: balance and review side by side, the ledger full width --- */
+/* --- Wide screens: the hero across the top, then review beside spend, then the feed --- */
 
 @media (min-width: 900px) {
     .page {
-        max-width: 64rem;
+        max-width: 68rem;
         padding-left: 32px;
         padding-right: 32px;
     }
@@ -633,8 +746,8 @@ details[open] > summary {
         display: grid;
         grid-template-columns: 1fr 1fr;
         grid-template-areas:
-            "balance review"
-            "spend review"
+            "balance balance"
+            "review spend"
             "ledger ledger"
             "rules rules"
             "footer footer";
@@ -648,6 +761,23 @@ details[open] > summary {
     .area-ledger { grid-area: ledger; }
     .area-rules { grid-area: rules; }
     .area-footer { grid-area: footer; }
+
+    .hero {
+        padding-top: 32px;
+    }
+
+    .balance {
+        font-size: 72px;
+        line-height: 80px;
+    }
+
+    .figures {
+        max-width: 40rem;
+    }
+
+    .chart-container svg {
+        height: 96px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
