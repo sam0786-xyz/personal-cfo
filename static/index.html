@@ -2,232 +2,120 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CFO | Financial Guardian</title>
-    <meta name="description" content="An aggressive, highly analytical AI financial guardian protecting your runway.">
-    <!-- Google Fonts: Inter for UI, Roboto Mono for numbers/terminal -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>AgentCFO</title>
+    <meta name="description" content="A private ledger of one bank account: every payment sorted, and what is left to spend until the next salary.">
+    <meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261204c">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=20261205">
 </head>
 <body>
-    <!-- Background Ambient Glows -->
-    <div class="ambient-glow glow-primary"></div>
-    <div class="ambient-glow glow-secondary"></div>
-    
-    <!-- Background Noise Texture -->
-    <div class="noise-overlay"></div>
-
-    <div id="publicShell" class="app-container public-shell" hidden>
-        <header class="app-header">
-            <div class="logo-area">
-                <svg class="logo-icon" viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-                </svg>
-                <div class="logo-text">
-                    <h1>AGENT<span>CFO</span></h1>
-                </div>
-            </div>
-            <span class="status-pill bank-sync-pill">Private Data Locked</span>
+    <div id="publicShell" class="page public" hidden>
+        <header class="topbar">
+            <span class="brand"><span class="mark" aria-hidden="true">₹</span>AgentCFO</span>
         </header>
-
-        <main class="dashboard-grid">
-            <section class="glass-panel hero-span public-hero">
-                <div class="hud-label">PRIVATE AI FINANCE COCKPIT</div>
-                <h2 id="publicTitle">AgentCFO</h2>
-                <p id="publicTagline">A private AI finance cockpit that turns messy bank alerts into decisions, runway, and action.</p>
-                <p id="publicPrivacy" class="public-note">Live balances, transactions, debts, bank sync status, and personal audit logs are private.</p>
+        <main class="public-main">
+            <section class="card unlock">
+                <h1 id="publicTitle">AgentCFO</h1>
+                <p id="publicTagline" class="muted">A private ledger of one bank account: every payment sorted, and what is left until salary day.</p>
                 <form id="unlockForm" class="unlock-form">
-                    <input id="unlockToken" type="password" autocomplete="current-password" placeholder="Private access token">
-                    <button class="btn btn-primary" type="submit">Unlock</button>
-                </form>
-                <div id="unlockError" class="form-error" hidden></div>
-            </section>
-
-            <section class="glass-panel hero-span">
-                <div class="section-header">
-                    <div class="icon-wrapper bg-indigo-muted">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--color-indigo)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-3" />
-                        </svg>
+                    <label for="unlockToken">Access token</label>
+                    <div class="unlock-row">
+                        <input id="unlockToken" type="password" autocomplete="current-password" spellcheck="false">
+                        <button class="btn btn-primary" type="submit">Unlock</button>
                     </div>
-                    <h2>What This Shows Publicly</h2>
-                </div>
+                </form>
+                <p id="unlockError" class="form-error" role="alert" hidden></p>
+                <p id="publicPrivacy" class="small faint">Balances, transactions and debts stay private.</p>
+            </section>
+            <section class="card">
+                <h2>What this shows publicly</h2>
                 <div id="publicActivity" class="public-activity"></div>
             </section>
         </main>
     </div>
 
-    <div id="privateApp" class="app-container" hidden>
-        <!-- Top Navbar -->
-        <header class="app-header">
-            <div class="logo-area">
-                <svg class="logo-icon" viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-                </svg>
-                <div class="logo-text">
-                    <h1>AGENT<span>CFO</span></h1>
-                </div>
-            </div>
-            
-            <div class="header-controls">
-                <span class="status-pill active-status">
-                    <span class="pulse-dot"></span>
-                    Guardian Active
-                </span>
-                <span id="bankSyncPill" class="status-pill bank-sync-pill">🏦 Inactive</span>
-                <button id="resetBtn" class="btn btn-ghost btn-icon" title="Reset runway balance to ₹5,000">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                        <path d="M3 3v5h5"/>
-                    </svg>
-                </button>
-            </div>
+    <div id="privateApp" class="page" hidden>
+        <header class="topbar">
+            <span class="brand"><span class="mark" aria-hidden="true">₹</span>AgentCFO</span>
+            <span id="bankSyncPill" class="sync">Bank sync</span>
         </header>
 
-        <main class="dashboard-grid">
-            <!-- Top Section: Runway HUD -->
-            <section class="hud-panel glass-panel hero-span">
-                <div class="hud-header">
-                    <div class="hud-label">NET RUNWAY BALANCE</div>
-                    <div class="days-badge">
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="16" y1="2" x2="16" y2="6"></line>
-                            <line x1="8" y1="2" x2="8" y2="6"></line>
-                            <line x1="3" y1="10" x2="21" y2="10"></line>
-                        </svg>
-                        <span id="daysLeftText">Evaluating...</span>
-                    </div>
+        <main class="layout">
+            <!-- The moment: what is left, and how long it has to last. -->
+            <section class="card balance-card area-balance">
+                <div class="balance-head">
+                    <span class="label">Balance</span>
+                    <span id="daysLeftText" class="label"></span>
                 </div>
-
-                <div class="hud-balance">
-                    <span class="currency-symbol">₹</span>
-                    <span id="balanceAmount" class="balance-number text-glow">5,000</span>
-                </div>
-
-                <div class="hud-metrics">
-                    <div class="metric-group">
-                        <span class="metric-label">DAILY BUDGET LIMIT</span>
-                        <span id="dailyBudget" class="metric-value text-emerald">₹0/day</span>
-                    </div>
-                    <div class="metric-group">
-                        <span class="metric-label">FOOLISH INTENTS BLOCKED</span>
-                        <span id="totalBurnsCount" class="metric-value text-crimson">0</span>
-                    </div>
-                    <div class="metric-group">
-                        <span class="metric-label">OUTSTANDING DEBTS (OWED TO YOU)</span>
-                        <span id="totalOwedAmount" class="metric-value text-indigo">₹0</span>
-                    </div>
-                </div>
-
-                <div id="owedBreakdown" class="owed-breakdown">
-                    <!-- Dynamic debt breakdown injected here -->
-                </div>
-
-                <!-- Dead Capital Radar -->
-                <div id="deadCapitalWidget" class="dead-capital-widget" style="display: none;">
-                    <div class="dead-header">
-                        <span class="dead-title">DEAD CAPITAL RADAR</span>
-                        <span class="dead-icon pulse-crimson">⚠️</span>
-                    </div>
-                    <div class="dead-body">
-                        <span class="dead-text">You have <strong id="deadCapitalVal" class="text-crimson">₹0</strong> sitting idle.</span>
-                        <span class="dead-subtext">You are bleeding <strong id="deadCapitalBleed" class="text-crimson">₹0/day</strong> of passive income vs 7% APY. Sweep to Curie immediately.</span>
-                    </div>
-                </div>
-
-                <!-- API Burn Radar (Sweat Equity) -->
-                <div id="apiBurnWidget" class="api-burn-widget" style="display: none;">
-                    <div class="api-header">
-                        <span class="api-title">SWEAT EQUITY: API BURN RADAR</span>
-                        <span class="api-icon pulse-orange">🔥</span>
-                    </div>
-                    <div class="api-body">
-                        <span class="api-text">Vertex AI runway is critically low: <strong id="apiRunwayDays" class="text-orange">0 days</strong> left.</span>
-                        <span class="api-subtext">Velocity: <strong id="apiBurnRate" class="text-orange">$0/day</strong>. Implement prompt caching immediately.</span>
-                    </div>
-                </div>
-
-                <!-- Runway Chart visualization -->
+                <p class="balance"><span class="currency">₹</span><span id="balanceAmount">0</span></p>
                 <div class="chart-container">
-                    <svg id="runwayChart" viewBox="0 0 600 80" width="600" height="80" preserveAspectRatio="none">
-                        <defs>
-                            <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="var(--color-indigo)" stop-opacity="0.3"></stop>
-                                <stop offset="100%" stop-color="var(--color-indigo)" stop-opacity="0.0"></stop>
-                            </linearGradient>
-                            <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-                                <feGaussianBlur stdDeviation="3" result="blur" />
-                                <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                            </filter>
-                        </defs>
-                        <!-- Chart paths injected via JS -->
-                    </svg>
+                    <svg id="runwayChart" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true"></svg>
+                </div>
+                <dl class="figures">
+                    <div>
+                        <dt>Daily budget</dt>
+                        <dd id="dailyBudget">₹0</dd>
+                    </div>
+                    <div>
+                        <dt>Owed to you</dt>
+                        <dd id="totalOwedAmount">₹0</dd>
+                    </div>
+                    <div>
+                        <dt>Talked out of</dt>
+                        <dd id="totalBurnsCount">0</dd>
+                    </div>
+                </dl>
+                <div id="owedBreakdown" class="owed"></div>
+
+                <div id="deadCapitalWidget" class="notice" style="display: none;">
+                    <strong>Idle money</strong>
+                    <span><span id="deadCapitalVal">₹0</span> is sitting in the account, missing about <span id="deadCapitalBleed">₹0/day</span> at 7% a year.</span>
+                </div>
+                <div id="apiBurnWidget" class="notice" style="display: none;">
+                    <strong>Cloud credits running low</strong>
+                    <span>About <span id="apiRunwayDays">0 days</span> left at <span id="apiBurnRate">$0/day</span>.</span>
                 </div>
             </section>
 
-            <!-- Private: UPI Classification Workbench -->
-            <section class="glass-panel hero-span">
-                <div class="section-header">
-                    <div class="icon-wrapper bg-indigo-muted">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--color-indigo)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M3 7h18M6 11h12M8 15h8M10 19h4" />
-                        </svg>
-                    </div>
-                    <h2>UPI Classification</h2>
+            <section class="card area-review">
+                <div class="section-head">
+                    <h2>Needs review</h2>
+                    <span id="reviewCount" class="count">0</span>
                 </div>
-
-                <div class="cfo-panels">
-                    <div class="cfo-panel">
-                        <div class="panel-title">Category Spend</div>
-                        <div id="categorySpend" class="category-list"></div>
-                    </div>
-                    <div class="cfo-panel">
-                        <div class="panel-title">Learned Vendors</div>
-                        <div id="learnedRules" class="rule-list"></div>
-                    </div>
-                </div>
-
-                <div class="review-header">
-                    <div>
-                        <div class="panel-title">Needs Review</div>
-                        <p class="section-desc">Ambiguous UPI QR payments are held here until you teach the classifier once.</p>
-                    </div>
-                    <span id="reviewCount" class="badge badge-query">0 open</span>
-                </div>
+                <p class="small muted">Payments the CFO could not sort. Pick a category once and it learns the payee.</p>
                 <div id="reviewList" class="review-list"></div>
             </section>
 
-            <!-- Full Width: Live Audit Feed -->
-            <section class="logs-section glass-panel hero-span">
-                <div class="section-header">
-                    <div class="icon-wrapper bg-emerald-muted">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--color-emerald)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M4 17l6-6-6-6M12 19h8"/>
-                        </svg>
-                    </div>
-                    <h2>Audit Feed</h2>
-                </div>
-
-                <div class="feed-container">
-                    <div id="thinkingLoader" class="loader-overlay hidden">
-                        <div class="spinner"></div>
-                        <div class="loader-text">
-                            <span id="loaderTitle" class="loader-title">Authenticating request...</span>
-                            <span id="loaderSubtitle" class="loader-subtitle">Awaiting agent response</span>
-                        </div>
-                    </div>
-
-                    <div id="logsFeed" class="logs-feed">
-                        <!-- Logs injected dynamically -->
-                    </div>
-                </div>
+            <section class="card area-spend">
+                <h2>Spending by category</h2>
+                <div id="categorySpend" class="category-list"></div>
             </section>
+
+            <section class="card area-ledger">
+                <div class="section-head">
+                    <h2>Transactions</h2>
+                    <span class="small faint">Balance after</span>
+                </div>
+                <div id="logsFeed" class="ledger"></div>
+            </section>
+
+            <section class="card area-rules">
+                <details>
+                    <summary>Learned payees</summary>
+                    <div id="learnedRules" class="rule-list"></div>
+                </details>
+            </section>
+
+            <footer class="page-footer area-footer">
+                <button id="resetBtn" class="btn btn-text" type="button">Reset balance to ₹5,000</button>
+            </footer>
         </main>
     </div>
 
-    <script src="app.js?v=20261204c"></script>
+    <script src="app.js?v=20261205"></script>
 </body>
 </html>
