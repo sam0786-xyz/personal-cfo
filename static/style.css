@@ -2,6 +2,11 @@
    PERSONAL CFO - TASTEFUL UI REDESIGN
    ========================================================================== */
 
+/* Classes below set display, which would otherwise override the hidden attribute. */
+[hidden] {
+    display: none !important;
+}
+
 :root {
     /* Color Palette - Deep Dark Mode */
     --color-bg: hsl(0, 0%, 4%);
