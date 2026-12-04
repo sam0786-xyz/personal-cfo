@@ -20,10 +20,14 @@ SUMMARY_SCHEMA_VERSION = 1
 class CardSummary(BaseModel):
     """Credit card totals from purchase alerts (see app/card.py). Card purchases are not in spending_by_category."""
 
+    key: str  # which card: "idfc" or "icici"
     available_limit: int  # from the newest alert
     available_limit_at: str  # when that alert's purchase happened
+    total_limit: int | None  # from the newest alert, if the bank states it
     spent_this_month: int  # card purchases this month, rounded to rupees
     tracking_since: str  # the oldest purchase alert seen: earlier purchases are unknown
+    last_payment_on: str | None  # the newest bill payment the bank emailed, if it emails them
+    last_payment_amount: int | None
 
 
 class FinanceSummary(BaseModel):
@@ -35,23 +39,29 @@ class FinanceSummary(BaseModel):
     spending_complete: bool  # False if the wallet no longer holds every transaction from this month
     pending_review_count: int
     data_updated_at: str | None
-    card: CardSummary | None = None  # None until a card alert has been read
+    card: CardSummary | None = None  # the IDFC card; None until one of its alerts has been read. Kept for older SELFMAX versions
+    cards: list[CardSummary] = []  # every card with an alert read
 
 
-def build_card_summary(card_state: dict | None, now: datetime) -> CardSummary | None:
+def build_card_summary(card_state: dict | None, now: datetime, key: str = card.IDFC) -> CardSummary | None:
     if not card_state or card_state.get("available_limit") is None:
         return None
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     spent = sum(p["amount"] for p in card_state.get("purchases", []) if datetime.fromisoformat(p["occurred_at"]) >= month_start)
+    payment = (card_state.get("payments") or [None])[0]
     return CardSummary(
+        key=key,
         available_limit=card_state["available_limit"],
         available_limit_at=card_state["available_limit_at"],
+        total_limit=card_state.get("total_limit"),
         spent_this_month=round(spent),
         tracking_since=card_state["tracking_since"],
+        last_payment_on=payment["paid_on"] if payment else None,
+        last_payment_amount=round(payment["amount"]) if payment else None,
     )
 
 
-def build_finance_summary(wallet: dict, now: datetime, card_state: dict | None = None) -> FinanceSummary:
+def build_finance_summary(wallet: dict, now: datetime, cards: dict[str, dict] | None = None) -> FinanceSummary:
     """Spending counts bank-synced debits only (the ground truth), not voice intents."""
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     transactions = wallet["transactions"]
@@ -77,11 +87,12 @@ def build_finance_summary(wallet: dict, now: datetime, card_state: dict | None =
         spending_complete=complete,
         pending_review_count=sum(1 for t in transactions if t.get("needs_review") and t.get("action_taken") == "BANK_DEBIT"),
         data_updated_at=wallet.get("updated_at"),
-        card=build_card_summary(card_state, now),
+        card=build_card_summary((cards or {}).get(card.IDFC), now),
+        cards=[summary for key, state_ in (cards or {}).items() if (summary := build_card_summary(state_, now, key))],
     )
 
 
 @router.get("/v1/selfmax/finance-summary", response_model=FinanceSummary)
 async def finance_summary(request: Request):
     security.require_selfmax_caller(request)
-    return build_finance_summary(state.load_state(), datetime.now(IST), card.load_card())
+    return build_finance_summary(state.load_state(), datetime.now(IST), card.load_cards())
