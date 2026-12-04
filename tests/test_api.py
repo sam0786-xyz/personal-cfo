@@ -36,6 +36,10 @@ class TestPublicEndpoints:
         assert response.status_code == 200
         assert response.json()["status"] == "ok"
 
+    def test_scripts_and_styles_are_revalidated(self, client):
+        for path in ("/app.js", "/style.css"):
+            assert client.get(path).headers["cache-control"] == "no-cache"
+
     def test_public_profile_has_no_finance_data(self, client, fake_db):
         seed_wallet(fake_db, current_balance=1234)
         body = client.get("/public-profile").json()
