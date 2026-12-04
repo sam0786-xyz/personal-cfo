@@ -65,6 +65,12 @@ class TestKeywordRules:
     def test_unknown_merchant_returns_none(self):
         assert apply_keyword_rule(bank_debit("RAMESH KUMAR")) is None
 
+    def test_household_bill(self):
+        assert apply_keyword_rule(bank_debit("STATE ELECTRICITY BOARD"))["category"] == "Household"
+
+    def test_donation(self):
+        assert apply_keyword_rule(bank_debit("EXAMPLE GURUDWARA SEWA"))["category"] == "Donation"
+
 
 class TestLearnedRules:
     def test_learned_rule_matches_vpa(self):
@@ -161,6 +167,11 @@ class TestValidateCategory:
     def test_accepts_known_category(self):
         assert validate_category("Food") == "Food"
         assert validate_category("  Travel ") == "Travel"
+
+    @pytest.mark.parametrize("category", ["Rent/Housing", "Utilities", "Education"])
+    def test_removed_categories_are_rejected(self, category):
+        with pytest.raises(HTTPException):
+            validate_category(category)
 
     def test_rejects_unknown_category(self):
         with pytest.raises(HTTPException) as exc:

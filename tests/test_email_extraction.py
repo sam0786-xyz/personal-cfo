@@ -126,3 +126,32 @@ class TestApplyBankTransaction:
         serialized = str(created) + str(state)
         assert "Dear customer" not in serialized
         assert "regards, bank" not in serialized
+
+    def debit(self, ref="ref1", amount=50, type="DEBIT"):
+        return enrich_transaction_identity({"amount": amount, "type": type, "merchant": "EXAMPLE PAYEE", "channel": "UPI", "txn_ref": ref})
+
+    def test_same_email_twice_is_recorded_once(self):
+        state = self.make_state(5000)
+        assert apply_bank_transaction(state, self.debit(), "msg1")
+        assert apply_bank_transaction(state, self.debit(), "msg1") is None
+        assert state["current_balance"] == 4950
+        assert len(state["transactions"]) == 1
+        assert state["transactions"][0]["source_message_id"] == "msg1"
+
+    def test_same_bank_reference_is_recorded_once(self):
+        state = self.make_state(5000)
+        apply_bank_transaction(state, self.debit(), "msg1")
+        assert apply_bank_transaction(state, self.debit(), "msg2") is None
+        assert state["current_balance"] == 4950
+
+    def test_same_reference_in_the_other_direction_is_kept(self):
+        state = self.make_state(5000)
+        apply_bank_transaction(state, self.debit(), "msg1")
+        assert apply_bank_transaction(state, self.debit(type="CREDIT"), "msg2")  # a reversal
+        assert state["current_balance"] == 5000
+
+    def test_payments_without_a_reference_are_told_apart_by_email(self):
+        state = self.make_state(5000)
+        apply_bank_transaction(state, self.debit(ref=""), "msg1")
+        assert apply_bank_transaction(state, self.debit(ref=""), "msg2")
+        assert state["current_balance"] == 4900
