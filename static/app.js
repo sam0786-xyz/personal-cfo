@@ -117,108 +117,78 @@ document.addEventListener("DOMContentLoaded", () => {
         sessionStorage.setItem(TOKEN_KEY, cleanToken);
     };
 
-    const animateSpring = (startVal, endVal, onUpdate) => {
-        let current = startVal;
-        let velocity = 0;
-        const tension = 120;
-        const friction = 14;
-        let lastTime = performance.now();
-        const update = (currentTime) => {
-            const dt = Math.min((currentTime - lastTime) / 1000, 0.032);
-            lastTime = currentTime;
-            const force = tension * (endVal - current) - friction * velocity;
-            velocity += force * dt;
-            current += velocity * dt;
-            onUpdate(Math.round(current));
-            if (Math.abs(velocity) < 0.5 && Math.abs(endVal - current) < 0.5) {
-                onUpdate(endVal);
-            } else {
-                requestAnimationFrame(update);
-            }
-        };
-        requestAnimationFrame(update);
-    };
-
-    const animateBalance = (startVal, endVal) => {
-        animateSpring(startVal, endVal, (val) => {
-            balanceAmountEl.textContent = formatCurrency(val);
-        });
-    };
-
     const extractPerson = (tx) => {
         if (!tx.owed_by_snapshot) return "";
         const names = Object.keys(tx.owed_by_snapshot);
         return names.length > 0 ? names[0] : "";
     };
 
-    const getActionDisplay = (action, tx, balanceDelta) => {
+    // "UPI/P2M/123456789012/Example Cafe" -> "Example Cafe": the payee, without the bank's prefix.
+    const payeeName = (tx) => {
+        const raw = tx.payee_raw || tx.merchant || tx.upi_vpa || "Unknown payee";
+        const match = raw.match(/^UPI\/P2[AM]\/\d+\/(.+)$/i);
+        return (match ? match[1] : raw).trim();
+    };
+
+    // What a ledger row shows: a name, a signed amount (or a short label) and whether money came in.
+    const describe = (tx) => {
         const person = extractPerson(tx);
-        const personStr = person ? ` (@${person})` : "";
-        const channel = tx.channel ? ` (${tx.channel})` : "";
-        const category = tx.category && tx.category !== "Unknown" ? ` · ${tx.category}` : "";
-        switch (action) {
-            case "ADD_FUNDS": return { class: "badge-approved", text: `+₹${formatCurrency(Math.max(balanceDelta, 0))} Added`, icon: "↑" };
-            case "DEBT_COLLECTED": return { class: "badge-approved", text: `+₹${formatCurrency(Math.max(balanceDelta, 0))} Collected${personStr}`, icon: "↑" };
-            case "SET_EXACT_BALANCE": return { class: "badge-approved", text: `Override → ₹${formatCurrency(tx.remaining_balance)}`, icon: "≈" };
-            case "LEND_MONEY": return { class: "badge-lend", text: `-₹${formatCurrency(tx.approved_amount)} Lent${personStr}`, icon: "→" };
-            case "RETROACTIVE_DEDUCTION": return { class: "badge-rejected", text: `-₹${formatCurrency(tx.approved_amount)} Deducted`, icon: "↓" };
-            case "APPROVE_INTENT": return { class: "badge-approved", text: `-₹${formatCurrency(tx.approved_amount)} Approved`, icon: "✓" };
-            case "REJECT_INTENT": return { class: "badge-rejected", text: "Rejected (₹0)", icon: "✕" };
-            case "QUERY_STATUS": return { class: "badge-query", text: "Status Query", icon: "ℹ" };
-            case "SIMULATE_CONTRACT": return { class: "badge-approved", text: "Simulator", icon: "↔" };
-            case "UPDATE_SYNTHETIC": return { class: "badge-bank-credit", text: "Asset Sync", icon: "◇" };
-            case "REROUTE_TO_SYNTHETIC": return { class: "badge-rejected", text: "Intercepted", icon: "!" };
-            case "BANK_DEBIT": return { class: "badge-bank-debit", text: `-₹${formatCurrency(tx.approved_amount)} Bank Debit${channel}${category}`, icon: "₹" };
-            case "BANK_CREDIT": return { class: "badge-bank-credit", text: `+₹${formatCurrency(tx.funds_added)} Bank Credit${channel}${category}`, icon: "₹" };
-            default: return { class: "badge-rejected", text: "Unknown", icon: "?" };
+        const spoken = `"${tx.expense_text || ""}"`;
+        const out = (amount) => `−₹${formatCurrency(amount)}`;
+        const inn = (amount) => `+₹${formatCurrency(amount)}`;
+        switch (tx.action_taken) {
+            case "BANK_DEBIT": return { name: payeeName(tx), amount: out(tx.approved_amount), tone: "out" };
+            case "BANK_CREDIT": return { name: payeeName(tx), amount: inn(tx.funds_added), tone: "in" };
+            case "ADD_FUNDS": return { name: "Money added", amount: inn(tx.funds_added || 0), tone: "in" };
+            case "DEBT_COLLECTED": return { name: person ? `Collected from ${person}` : "Debt collected", amount: inn(tx.funds_added || 0), tone: "in" };
+            case "SET_EXACT_BALANCE": return { name: "Balance set", amount: `₹${formatCurrency(tx.remaining_balance)}`, tone: "" };
+            case "LEND_MONEY": return { name: person ? `Lent to ${person}` : "Lent", amount: out(tx.approved_amount), tone: "out" };
+            case "RETROACTIVE_DEDUCTION": return { name: spoken, amount: out(tx.approved_amount), tone: "out" };
+            case "APPROVE_INTENT": return { name: spoken, amount: out(tx.approved_amount), tone: "out" };
+            case "REJECT_INTENT": return { name: spoken, amount: "Talked out of", tone: "" };
+            case "QUERY_STATUS": return { name: spoken, amount: "Question", tone: "" };
+            case "SIMULATE_CONTRACT": return { name: spoken, amount: "Simulation", tone: "" };
+            case "UPDATE_SYNTHETIC": return { name: spoken, amount: "Asset update", tone: "" };
+            case "REROUTE_TO_SYNTHETIC": return { name: spoken, amount: "Redirected", tone: "" };
+            default: return { name: tx.expense_text || "Entry", amount: "", tone: "" };
         }
     };
 
     const renderStats = () => {
         const daysLeft = daysLeftFromServer ?? getDaysRemaining();
-        daysLeftTextEl.textContent = `${daysLeft} Days Left`;
-        dailyBudgetEl.textContent = `₹${formatCurrency(Math.max(Math.round(currentBalance / daysLeft), 0))}/day`;
+        daysLeftTextEl.textContent = `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+        dailyBudgetEl.textContent = `₹${formatCurrency(Math.max(Math.round(currentBalance / daysLeft), 0))}`;
         totalBurnsCountEl.textContent = transactions.filter((t) => t.action_taken === "REJECT_INTENT").length;
         const totalOwed = Object.values(owedByState).reduce((acc, val) => acc + Number(val || 0), 0);
         totalOwedAmountEl.textContent = `₹${formatCurrency(totalOwed)}`;
         const entries = Object.entries(owedByState).filter(([, v]) => v > 0);
-        owedBreakdownEl.innerHTML = entries.length === 0
-            ? '<span class="owed-empty">No active ledgers</span>'
-            : entries.map(([name, amt]) => `<span class="owed-person">@${escapeHtml(name)}: ₹${formatCurrency(amt)}</span>`).join("");
+        owedBreakdownEl.innerHTML = entries
+            .map(([name, amt]) => `<span>${escapeHtml(name)} ₹${formatCurrency(amt)}</span>`)
+            .join("");
     };
 
     const renderLogs = () => {
         if (transactions.length === 0) {
-            logsFeed.innerHTML = '<div class="empty-state"><span>System idle. Awaiting bank transactions.</span></div>';
+            logsFeed.innerHTML = '<p class="empty-copy">No transactions yet. Bank alerts appear here as they arrive.</p>';
             return;
         }
-        logsFeed.innerHTML = "";
-        const deltas = transactions.map((tx, idx) => {
-            const prevBalance = (idx < transactions.length - 1) ? transactions[idx + 1].remaining_balance : DEFAULT_BALANCE;
-            return tx.remaining_balance - prevBalance;
-        });
-        transactions.forEach((tx, idx) => {
-            const display = getActionDisplay(tx.action_taken || "UNKNOWN", tx, deltas[idx]);
-            const logDiv = document.createElement("div");
-            logDiv.className = "log-entry";
-            logDiv.style.animationDelay = `${idx * 0.03}s`;
-            logDiv.innerHTML = `
-                <div class="log-meta">
-                    <span>${formatTime(tx.timestamp)}</span>
-                    <span class="badge ${display.class}">${display.icon} ${display.text}</span>
-                </div>
-                <div class="log-intent">${tx.source === "GMAIL_SYNC" ? escapeHtml(tx.expense_text) : `"${escapeHtml(tx.expense_text)}"`}</div>
-                <div class="log-response">
-                    <span class="cfo-label">${tx.source === "GMAIL_SYNC" ? "BANK:" : "AGENT:"}</span>
-                    <span class="cfo-text">${escapeHtml(tx.message)}</span>
-                </div>
-                <div class="log-footer">
-                    <span class="person-tag">${escapeHtml(tx.classification_reason || "")}</span>
-                    <span class="balance-after">Net Runway: ₹${formatCurrency(tx.remaining_balance)}</span>
-                </div>
-            `;
-            logsFeed.appendChild(logDiv);
-        });
+        logsFeed.innerHTML = transactions.map((tx) => {
+            const row = describe(tx);
+            const bank = tx.source === "GMAIL_SYNC";
+            const ref = tx.txn_ref ? `ref …${String(tx.txn_ref).slice(-4)}` : "";
+            const meta = [formatTime(tx.timestamp), bank && tx.category && tx.category !== "Unknown" ? tx.category : "", bank ? tx.channel : "", ref]
+                .filter(Boolean)
+                .join(" · ");
+            const note = bank ? "" : tx.message;
+            return `
+                <div class="txn${tx.needs_review ? " review" : ""}">
+                    <span class="txn-name">${escapeHtml(row.name)}</span>
+                    <span class="txn-amount ${row.tone}">${escapeHtml(row.amount)}</span>
+                    <span class="txn-meta">${escapeHtml(meta)}</span>
+                    <span class="txn-after">₹${formatCurrency(tx.remaining_balance)}</span>
+                    ${note ? `<span class="txn-note">${escapeHtml(note)}</span>` : ""}
+                </div>`;
+        }).join("");
     };
 
     const renderClassification = () => {
@@ -229,9 +199,15 @@ document.addEventListener("DOMContentLoaded", () => {
             categoryTotals[category] = (categoryTotals[category] || 0) + Number(tx.approved_amount || 0);
         });
         const totals = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1]);
+        const largest = totals.length ? totals[0][1] : 0;
         categorySpendEl.innerHTML = totals.length
-            ? totals.map(([category, amount]) => `<div class="category-row"><span>${escapeHtml(category)}</span><span class="category-amount">₹${formatCurrency(amount)}</span></div>`).join("")
-            : '<span class="empty-copy">No bank debits classified yet.</span>';
+            ? totals.map(([category, amount]) => `
+                <div class="category-row">
+                    <span>${escapeHtml(category)}</span>
+                    <span>₹${formatCurrency(amount)}</span>
+                    <span class="category-bar"><span style="width: ${largest ? Math.max((amount / largest) * 100, 2) : 0}%"></span></span>
+                </div>`).join("")
+            : '<p class="empty-copy">No bank payments sorted yet.</p>';
 
         const learned = merchantRules.filter((rule) => ["learned", "manual"].includes(rule.source));
         learnedRulesEl.innerHTML = learned.length
@@ -241,33 +217,29 @@ document.addEventListener("DOMContentLoaded", () => {
                     <span class="rule-meta">${escapeHtml(rule.category)} · ${Number(rule.usage_count || 0)} uses</span>
                 </div>
             `).join("")
-            : '<span class="empty-copy">No learned UPI vendors yet.</span>';
+            : '<p class="empty-copy">None yet. Sorting a payment in Needs review teaches its payee.</p>';
 
         const reviewTx = transactions.filter((tx) => tx.needs_review && tx.action_taken === "BANK_DEBIT");
-        reviewCountEl.textContent = `${reviewTx.length} open`;
+        reviewCountEl.textContent = reviewTx.length;
         reviewListEl.innerHTML = reviewTx.length
             ? reviewTx.map(renderReviewCard).join("")
-            : '<div class="empty-state"><span>No ambiguous UPI payments right now.</span></div>';
+            : '<p class="empty-copy">Nothing to sort. New payments the CFO is unsure about appear here.</p>';
     };
 
     const renderReviewCard = (tx) => {
         const selected = tx.category || "Unknown";
         const options = CATEGORIES.map((category) => `<option value="${category}" ${category === selected ? "selected" : ""}>${category}</option>`).join("");
-        const payee = tx.payee_raw || tx.merchant || tx.upi_vpa || "Unknown payee";
-        const meta = [
-            `₹${formatCurrency(tx.approved_amount)}`,
-            formatTime(tx.timestamp),
-            tx.upi_vpa || tx.upi_handle || tx.channel || "UPI",
-            `${Math.round(Number(tx.classification_confidence || 0) * 100)}%`,
-        ].filter(Boolean).join(" · ");
+        const meta = [formatTime(tx.timestamp), tx.upi_vpa || tx.upi_handle || tx.channel || "UPI", tx.txn_ref ? `ref …${String(tx.txn_ref).slice(-4)}` : ""]
+            .filter(Boolean)
+            .join(" · ");
         return `
             <div class="review-card" data-transaction-id="${escapeHtml(tx.id)}">
-                <div>
-                    <div class="review-merchant">${escapeHtml(payee)}</div>
-                    <div class="review-meta">${escapeHtml(meta)}</div>
-                    <div class="review-reason">${escapeHtml(tx.classification_reason || "Needs review.")}</div>
+                <div class="review-head">
+                    <span class="review-merchant">${escapeHtml(payeeName(tx))}</span>
+                    <span class="review-amount">₹${formatCurrency(tx.approved_amount)}</span>
                 </div>
-                <select aria-label="Category">${options}</select>
+                <span class="review-meta">${escapeHtml(meta)}</span>
+                <select aria-label="Category for ${escapeHtml(payeeName(tx))}">${options}</select>
                 <button class="btn btn-primary review-save" type="button">Save</button>
             </div>
         `;
@@ -304,29 +276,14 @@ document.addEventListener("DOMContentLoaded", () => {
         const stepX = svgWidth / (Math.max(pointsBase.length, 3) - 1);
         const points = pointsBase.map((val, idx) => ({
             x: idx * stepX,
-            y: 10 + (1 - Math.max(val / maxBalance, 0)) * 60,
+            y: 6 + (1 - Math.max(val / maxBalance, 0)) * 68,
         }));
-        runwayChartEl.innerHTML = `
-            <defs>
-                <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--color-indigo)" stop-opacity="0.3"></stop>
-                    <stop offset="100%" stop-color="var(--color-indigo)" stop-opacity="0.0"></stop>
-                </linearGradient>
-            </defs>`;
-        if (!points.length) return;
         const dLine = points.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
         const dArea = `M ${points[0].x} ${svgHeight} L ${points.map((p) => `${p.x} ${p.y}`).join(" L ")} L ${points[points.length - 1].x} ${svgHeight} Z`;
-        const areaPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        areaPath.setAttribute("fill", "url(#chartGrad)");
-        areaPath.setAttribute("d", dArea);
-        runwayChartEl.appendChild(areaPath);
-        const linePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        linePath.setAttribute("class", "chart-line");
-        linePath.setAttribute("d", dLine);
-        runwayChartEl.appendChild(linePath);
+        runwayChartEl.innerHTML = `<path class="chart-area" d="${dArea}"></path><path class="chart-line" d="${dLine}"></path>`;
     };
 
-    const fetchState = async (animate = false) => {
+    const fetchState = async () => {
         try {
             const res = await apiFetch("/cfo-state");
             if (res.status === 401 || res.status === 503) {
@@ -335,7 +292,6 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             if (!res.ok) throw new Error("Failed to sync agent state");
             const state = await res.json();
-            const prevBalance = currentBalance;
             currentBalance = state.current_balance;
             daysLeftFromServer = Number.isFinite(state.days_left) ? state.days_left : null;
             transactions = state.transactions || [];
@@ -365,8 +321,7 @@ document.addEventListener("DOMContentLoaded", () => {
             renderLogs();
             renderClassification();
             drawRunwayChart();
-            if (animate) animateBalance(prevBalance, currentBalance);
-            else balanceAmountEl.textContent = formatCurrency(currentBalance);
+            balanceAmountEl.textContent = formatCurrency(currentBalance);
             return true;
         } catch (err) {
             console.error("Agent Sync Error:", err);
@@ -383,21 +338,21 @@ document.addEventListener("DOMContentLoaded", () => {
             if (status.watch_active && status.last_sync_at) {
                 const ago = Math.round((Date.now() - new Date(status.last_sync_at).getTime()) / 60000);
                 const agoText = ago < 1 ? "Just now" : ago < 60 ? `${ago}m ago` : `${Math.round(ago / 60)}h ago`;
-                bankSyncPill.textContent = `₹ ${agoText}`;
-                bankSyncPill.title = `Bank Sync Active — Last: ${agoText} — Total: ${status.total_synced} synced`;
+                bankSyncPill.textContent = `Synced ${agoText.toLowerCase()}`;
+                bankSyncPill.title = `${status.total_synced} bank alerts synced`;
                 bankSyncPill.classList.add("active");
             } else {
-                bankSyncPill.textContent = "Bank Sync Inactive";
-                bankSyncPill.title = "Bank sync not configured";
+                bankSyncPill.textContent = "Bank sync off";
+                bankSyncPill.title = "Bank sync is not set up";
                 bankSyncPill.classList.remove("active");
             }
         } catch (e) {
-            bankSyncPill.textContent = "Bank Sync Locked";
+            bankSyncPill.textContent = "Bank sync unavailable";
         }
     };
 
     resetBtn.addEventListener("click", async () => {
-        if (!confirm("Wipe entire ledger and reset to ₹5,000?")) return;
+        if (!confirm("Erase every transaction and set the balance to ₹5,000?")) return;
         try {
             const res = await apiFetch("/cfo-reset", { method: "POST" });
             if (!res.ok) throw new Error("Failed to reset ledger");
