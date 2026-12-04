@@ -148,6 +148,7 @@ All deployment-specific values are environment variables:
 | `SELFMAX_SERVICE_ACCOUNT` | for SELFMAX | The SELFMAX Cloud Run service account allowed to call `/v1/selfmax/*` |
 | `BANK_ALERT_SENDER` | | Bank alert address (default `alerts@axis.bank.in`) |
 | `CARD_ALERT_SENDER` | | Credit card alert address. Unset: card alerts are not read. Purchase alerts ("Debit Alert … Credit Card") are matched with a fixed pattern, no model, and kept in `cfo_state/card`, apart from the wallet balance |
+| `ICICI_CARD_ALERT_SENDER` | | ICICI credit card email address. Unset: not read. Purchase alerts and bill-payment emails are matched with fixed patterns, no model, and kept in `cfo_state/card_icici`. ICICI states the time without AM or PM, so it is read against when the email arrived |
 | `CFO_DEFAULT_BALANCE` | | Starting runway balance (default `5000`) |
 | `CFO_TARGET_DATE` | | Fixed runway end date (`YYYY-MM-DD`); defaults to a rolling 30-day horizon |
 | `CFO_ALLOWED_ORIGINS` | | CORS origins, comma-separated |
