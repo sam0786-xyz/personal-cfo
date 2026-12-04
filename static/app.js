@@ -35,6 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
         "Shopping",
         "Household",
         "Donation",
+        "Credit Card Bill",
         "Subscriptions",
         "Business/Tools",
         "Travel",

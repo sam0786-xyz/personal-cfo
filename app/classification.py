@@ -25,6 +25,7 @@ CATEGORIES = {
     "Shopping",
     "Household",
     "Donation",
+    "Credit Card Bill",
     "Subscriptions",
     "Business/Tools",
     "Travel",
@@ -37,6 +38,7 @@ CATEGORIES = {
 }
 
 SYSTEM_MERCHANT_RULES = [
+    ("Credit Card Bill", "Card payment", ["cred club", "credit card", "cc payment", "cc bill", "card bill"]),
     ("Food", "Cafe/Restaurant", ["uber eats", "restaurant", "cafe", "coffee", "starbucks", "tea", "chai", "snack", "food", "zomato", "swiggy", "hotel", "dhaba", "bakery", "juice", "biryani", "pizza", "kitchen", "grocery", "mart"]),
     ("Transport", "Mobility", ["metro", "uber", "ola", "rapido", "namma yatri", "auto", "cab", "taxi", "fuel", "petrol", "diesel", "parking", "toll", "irctc", "bus"]),
     ("Shopping", "Retail", ["amazon", "flipkart", "myntra", "nykaa", "mall", "store", "retail", "fashion", "electronics", "croma", "reliance digital"]),
