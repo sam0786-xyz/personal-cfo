@@ -68,6 +68,9 @@ class TestKeywordRules:
     def test_household_bill(self):
         assert apply_keyword_rule(bank_debit("STATE ELECTRICITY BOARD"))["category"] == "Household"
 
+    def test_credit_card_bill(self):
+        assert apply_keyword_rule(bank_debit("UPI/P2M/000000000000/CRED Club"))["category"] == "Credit Card Bill"
+
     def test_donation(self):
         assert apply_keyword_rule(bank_debit("EXAMPLE GURUDWARA SEWA"))["category"] == "Donation"
 
