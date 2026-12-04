@@ -100,9 +100,21 @@ def enrich_transaction_identity(txn_data: dict, source_text: str = "") -> dict:
     }
 
 
-def apply_bank_transaction(state_dict: dict, txn_data: dict) -> dict | None:
+def _already_recorded(transactions: list[dict], message_id: str, txn_ref: str, action: str, amount: int) -> bool:
+    """Whether this email, or this bank reference in the same direction and amount, is already in the wallet.
+    Concurrent Gmail notifications can deliver the same email to several runs at once."""
+    for t in transactions:
+        if message_id and t.get("source_message_id") == message_id:
+            return True
+        if txn_ref and t.get("txn_ref") == txn_ref and t.get("action_taken") == action:
+            if (t.get("approved_amount") if action == "BANK_DEBIT" else t.get("funds_added")) == amount:
+                return True
+    return False
+
+
+def apply_bank_transaction(state_dict: dict, txn_data: dict, message_id: str = "") -> dict | None:
     """Apply a parsed bank transaction to the wallet state (in place).
-    Returns the created transaction record, or None if the amount is invalid.
+    Returns the created transaction record, or None if the amount is invalid or it is already recorded.
     Pure with respect to I/O so it can run inside a Firestore transaction."""
     from datetime import datetime
 
@@ -121,6 +133,9 @@ def apply_bank_transaction(state_dict: dict, txn_data: dict) -> dict | None:
     else:
         new_balance = current_balance + amount
         action = "BANK_CREDIT"
+
+    if _already_recorded(state_dict.get("transactions", []), message_id, txn_data.get("txn_ref", ""), action, amount):
+        return None
 
     state_dict["current_balance"] = new_balance
 
@@ -144,6 +159,7 @@ def apply_bank_transaction(state_dict: dict, txn_data: dict) -> dict | None:
         "upi_handle": txn_data.get("upi_handle", ""),
         "direction": txn_data.get("direction", "OUTBOUND"),
         "txn_ref": txn_data.get("txn_ref", ""),
+        "source_message_id": message_id,
     }
     transaction["id"] = transaction_identity_key(transaction)
     transaction = classify_transaction(transaction, state_dict)
@@ -151,10 +167,10 @@ def apply_bank_transaction(state_dict: dict, txn_data: dict) -> dict | None:
     return transaction
 
 
-def reconcile_bank_transaction(txn_data: dict, source_text: str = ""):
+def reconcile_bank_transaction(txn_data: dict, source_text: str = "", message_id: str = ""):
     """Enrich and apply a parsed bank transaction atomically."""
     enriched = enrich_transaction_identity(txn_data, source_text)
-    return state.mutate_state(lambda s: apply_bank_transaction(s, enriched))
+    return state.mutate_state(lambda s: apply_bank_transaction(s, enriched, message_id))
 
 
 def process_history_update(history_id) -> dict:
@@ -258,7 +274,7 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
         logger.warning(f"Bank email {msg_id} could not be parsed; will retry on the next notification.")
         return False, 0
 
-    _, created = reconcile_bank_transaction(txn_data, safe_body_text)
+    _, created = reconcile_bank_transaction(txn_data, safe_body_text, msg_id)
     if created:
         logger.info(
             f"Bank sync: {txn_data.get('type')} ₹{txn_data.get('amount')} "
