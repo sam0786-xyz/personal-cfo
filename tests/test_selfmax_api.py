@@ -1,12 +1,12 @@
 """SELFMAX finance summary: service-to-service auth and aggregate-only output."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app import config, security
 from app.config import IST
-from app.routes.selfmax import build_finance_summary
+from app.routes.selfmax import build_balance_history, build_finance_summary
 from tests.conftest import AUTH_HEADERS
 
 AUDIENCE = "https://cfo.example.com/v1/selfmax"
@@ -95,7 +95,7 @@ class TestAccess:
         body = response.json()
         assert set(body) == {
             "schema_version", "current_balance", "days_left", "month", "spending_by_category",
-            "spending_complete", "pending_review_count", "data_updated_at", "card", "cards",
+            "spending_complete", "pending_review_count", "data_updated_at", "card", "cards", "balance_history",
         }
         assert body["card"] is None and body["cards"] == []  # no card alert read yet
         assert body["current_balance"] == 4200
@@ -145,3 +145,34 @@ class TestSummary:
         }
         assert build_finance_summary(inside, NOW).spending_complete is False
         assert build_finance_summary(reaches_last_month, NOW).spending_complete is True
+
+
+class TestBalanceHistory:
+    def entry(self, when, balance):
+        return {"id": when.isoformat(), "timestamp": when.isoformat(), "action_taken": "BANK_DEBIT", "remaining_balance": balance}
+
+    def test_end_of_day_balances_carry_forward(self):
+        wallet = {
+            "current_balance": 700,
+            "transactions": [  # newest first
+                self.entry(NOW - timedelta(hours=1), 700),
+                self.entry(NOW - timedelta(days=2, hours=1), 900),  # the day's last entry
+                self.entry(NOW - timedelta(days=2, hours=3), 950),
+                self.entry(NOW - timedelta(days=4), 1000),
+            ],
+        }
+        history = build_balance_history(wallet, NOW, days=6)
+        assert [(h.date, h.balance) for h in history] == [
+            ("2026-12-11", 1000), ("2026-12-12", 1000), ("2026-12-13", 900), ("2026-12-14", 900), ("2026-12-15", 700),
+        ]  # 10 Dec is before the oldest entry: unknown, left out
+
+    def test_today_is_the_current_balance(self):
+        wallet = {"current_balance": 1234, "transactions": [self.entry(NOW - timedelta(days=1), 1500)]}
+        assert build_balance_history(wallet, NOW, days=3)[-1].balance == 1234
+        empty = build_balance_history({"current_balance": 50, "transactions": []}, NOW)
+        assert [(h.date, h.balance) for h in empty] == [("2026-12-15", 50)]
+
+    def test_ist_day_boundary(self):
+        late = datetime(2026, 12, 14, 23, 30, tzinfo=IST)  # 18:00 UTC: still 14 Dec in India
+        wallet = {"current_balance": 10, "transactions": [self.entry(late.astimezone(UTC), 400)]}
+        assert build_balance_history(wallet, NOW, days=2)[0].date == "2026-12-14"

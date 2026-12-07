@@ -3,7 +3,7 @@
 Exposes aggregates only: no individual transactions, payees, UPI IDs, debts, or card merchants.
 """
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
@@ -15,6 +15,7 @@ from app.normalization import get_transaction_amount
 router = APIRouter()
 
 SUMMARY_SCHEMA_VERSION = 1
+BALANCE_HISTORY_DAYS = 30
 
 
 class CardSummary(BaseModel):
@@ -30,6 +31,11 @@ class CardSummary(BaseModel):
     last_payment_amount: int | None
 
 
+class DailyBalance(BaseModel):
+    date: str  # YYYY-MM-DD, in IST
+    balance: int  # the balance at the end of that day
+
+
 class FinanceSummary(BaseModel):
     schema_version: int
     current_balance: int
@@ -41,6 +47,35 @@ class FinanceSummary(BaseModel):
     data_updated_at: str | None
     card: CardSummary | None = None  # the IDFC card; None until one of its alerts has been read. Kept for older SELFMAX versions
     cards: list[CardSummary] = []  # every card with an alert read
+    balance_history: list[DailyBalance] = []  # end-of-day balances, oldest first, for the last 30 days (today included)
+
+
+def build_balance_history(wallet: dict, now: datetime, days: int = BALANCE_HISTORY_DAYS) -> list[DailyBalance]:
+    """End-of-day balances: each day's is the balance after its last entry, or the day before's.
+    Days before the oldest kept entry are left out, as their balance is unknown."""
+    today = now.astimezone(IST).date()
+    first = today - timedelta(days=days - 1)
+    closing: dict[date, int] = {}
+    oldest: date | None = None
+    for txn in wallet["transactions"]:  # newest first
+        if txn.get("remaining_balance") is None or not txn.get("timestamp"):
+            continue
+        day = datetime.fromisoformat(txn["timestamp"]).astimezone(IST).date()
+        closing.setdefault(day, round(txn["remaining_balance"]))
+        oldest = day
+    if oldest is None:
+        return [DailyBalance(date=today.isoformat(), balance=round(wallet["current_balance"]))]
+    history, balance = [], None
+    for offset in range(days):
+        day = first + timedelta(days=offset)
+        if day in closing:
+            balance = closing[day]
+        elif day < oldest:
+            continue
+        if day == today:
+            balance = round(wallet["current_balance"])
+        history.append(DailyBalance(date=day.isoformat(), balance=balance))
+    return history
 
 
 def build_card_summary(card_state: dict | None, now: datetime, key: str = card.IDFC) -> CardSummary | None:
@@ -89,6 +124,7 @@ def build_finance_summary(wallet: dict, now: datetime, cards: dict[str, dict] | 
         data_updated_at=wallet.get("updated_at"),
         card=build_card_summary((cards or {}).get(card.IDFC), now),
         cards=[summary for key, state_ in (cards or {}).items() if (summary := build_card_summary(state_, now, key))],
+        balance_history=build_balance_history(wallet, now),
     )
 
 
