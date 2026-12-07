@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261207">
+    <link rel="stylesheet" href="style.css?v=20261208">
 </head>
 <body>
     <div id="publicShell" class="page public" hidden>
@@ -127,6 +127,11 @@
                     <button type="button" class="filter" data-filter="review" aria-pressed="false">To review</button>
                 </div>
                 <div id="logsFeed" class="ledger"></div>
+                <nav id="feedPager" class="pager" aria-label="Audit feed pages" hidden>
+                    <button type="button" class="filter" data-page="newer">← Newer</button>
+                    <span id="feedPageLabel" class="pager-label" aria-live="polite"></span>
+                    <button type="button" class="filter" data-page="older">Older →</button>
+                </nav>
             </section>
 
             <section class="card area-rules">
@@ -142,7 +147,7 @@
         </main>
     </div>
 
-    <script src="charts.js?v=20261207"></script>
-    <script src="app.js?v=20261207"></script>
+    <script src="charts.js?v=20261208"></script>
+    <script src="app.js?v=20261208"></script>
 </body>
 </html>

@@ -27,6 +27,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const reviewCountEl = document.getElementById("reviewCount");
     const feedFilters = document.getElementById("feedFilters");
     let feedFilter = "all";
+    let feedPage = 0; // 0 is the newest page
+    const DAYS_PER_PAGE = 7; // days that have entries, so a quiet week does not leave an empty page
+    const feedPager = document.getElementById("feedPager");
+    const feedPageLabel = document.getElementById("feedPageLabel");
 
     const DEFAULT_BALANCE = 5000;
     const TARGET_DATE = new Date("2026-06-22T00:00:00");
@@ -79,6 +83,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (days === 1) return "Yesterday";
         return date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
     };
+    const shortDay = (date) => date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
     const getDaysRemaining = () => Math.max(Math.ceil((TARGET_DATE - new Date()) / (1000 * 60 * 60 * 24)), 1);
     const accessToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
 
@@ -202,6 +207,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const shown = transactions.filter(FILTERS[feedFilter]);
         if (shown.length === 0) {
             logsFeed.innerHTML = `<p class="empty-copy">${EMPTY[feedFilter]}</p>`;
+            feedPager.hidden = true;
             return;
         }
         const days = [];
@@ -211,7 +217,15 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!days.length || days[days.length - 1].key !== key) days.push({ key, date, entries: [] });
             days[days.length - 1].entries.push(tx);
         });
-        logsFeed.innerHTML = days.map((day) => {
+        const pages = Math.ceil(days.length / DAYS_PER_PAGE);
+        feedPage = Math.min(feedPage, pages - 1);
+        const page = days.slice(feedPage * DAYS_PER_PAGE, (feedPage + 1) * DAYS_PER_PAGE);
+        const named = (day) => (day.key === "unknown" ? "Unknown day" : shortDay(day.date));
+        feedPager.hidden = pages < 2;
+        feedPager.querySelector('[data-page="newer"]').disabled = feedPage === 0;
+        feedPager.querySelector('[data-page="older"]').disabled = feedPage === pages - 1;
+        feedPageLabel.textContent = `${named(page[page.length - 1])} – ${named(page[0])}\nPage ${feedPage + 1} of ${pages}`;
+        logsFeed.innerHTML = page.map((day) => {
             const out = day.entries.reduce((sum, tx) => sum + moneyOut(tx), 0);
             const inn = day.entries.reduce((sum, tx) => sum + moneyIn(tx), 0);
             const totals = [out ? `<span class="out">−₹${formatCurrency(out)}</span>` : "", inn ? `<span class="in">+₹${formatCurrency(inn)}</span>` : ""].join("");
@@ -241,8 +255,17 @@ document.addEventListener("DOMContentLoaded", () => {
         const button = event.target.closest("[data-filter]");
         if (!button) return;
         feedFilter = button.dataset.filter;
+        feedPage = 0;
         feedFilters.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
         renderLogs();
+    });
+
+    feedPager.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-page]");
+        if (!button || button.disabled) return;
+        feedPage = Math.max(0, feedPage + (button.dataset.page === "older" ? 1 : -1));
+        renderLogs();
+        document.querySelector(".area-ledger").scrollIntoView({ block: "start", behavior: "smooth" });
     });
 
     const renderClassification = () => {
