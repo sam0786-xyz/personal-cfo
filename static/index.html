@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261206">
+    <link rel="stylesheet" href="style.css?v=20261207">
 </head>
 <body>
     <div id="publicShell" class="page public" hidden>
@@ -73,9 +73,6 @@
                     <strong>Cloud credits running low</strong>
                     <span>About <span id="apiRunwayDays">0 days</span> left at <span id="apiBurnRate">$0/day</span>.</span>
                 </div>
-                <div class="chart-container">
-                    <svg id="runwayChart" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true"></svg>
-                </div>
             </section>
 
             <section class="card area-review">
@@ -87,6 +84,32 @@
                 <div id="reviewList" class="review-list"></div>
             </section>
 
+            <section class="card area-runway">
+                <div class="section-head">
+                    <h2>Runway</h2>
+                    <span class="legend"><i class="key series"></i>Balance <i class="key pace"></i>Even pace</span>
+                </div>
+                <p id="runwayReadout" class="readout" aria-live="polite"></p>
+                <svg id="runwayChart" class="chart" role="img" tabindex="0"></svg>
+                <details class="numbers">
+                    <summary>Show numbers</summary>
+                    <table id="runwayTable"></table>
+                </details>
+            </section>
+
+            <section class="card area-daily">
+                <div class="section-head">
+                    <h2>Money out per day</h2>
+                    <span class="legend"><i class="key budget"></i><span id="dailyBudgetKey">Daily budget</span></span>
+                </div>
+                <p id="dailyReadout" class="readout" aria-live="polite"></p>
+                <svg id="dailyChart" class="chart" role="img" tabindex="0"></svg>
+                <details class="numbers">
+                    <summary>Show numbers</summary>
+                    <table id="dailyTable"></table>
+                </details>
+            </section>
+
             <section class="card area-spend">
                 <h2>Category spend</h2>
                 <div id="categorySpend" class="category-list"></div>
@@ -96,6 +119,12 @@
                 <div class="section-head">
                     <h2>Audit feed</h2>
                     <span class="eyebrow">Balance after</span>
+                </div>
+                <div id="feedFilters" class="filters" role="group" aria-label="Show">
+                    <button type="button" class="filter" data-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="filter" data-filter="out" aria-pressed="false">Spent</button>
+                    <button type="button" class="filter" data-filter="in" aria-pressed="false">Received</button>
+                    <button type="button" class="filter" data-filter="review" aria-pressed="false">To review</button>
                 </div>
                 <div id="logsFeed" class="ledger"></div>
             </section>
@@ -113,6 +142,7 @@
         </main>
     </div>
 
-    <script src="app.js?v=20261206"></script>
+    <script src="charts.js?v=20261207"></script>
+    <script src="app.js?v=20261207"></script>
 </body>
 </html>

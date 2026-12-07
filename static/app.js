@@ -25,6 +25,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const learnedRulesEl = document.getElementById("learnedRules");
     const reviewListEl = document.getElementById("reviewList");
     const reviewCountEl = document.getElementById("reviewCount");
+    const feedFilters = document.getElementById("feedFilters");
+    let feedFilter = "all";
 
     const DEFAULT_BALANCE = 5000;
     const TARGET_DATE = new Date("2026-06-22T00:00:00");
@@ -65,6 +67,17 @@ document.addEventListener("DOMContentLoaded", () => {
         const date = new Date(isoString);
         if (Number.isNaN(date.getTime())) return "Unknown time";
         return date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) + " · " + date.toLocaleDateString("en-IN", { month: "short", day: "numeric" });
+    };
+    const timeOnly = (isoString) => {
+        const date = new Date(isoString);
+        return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    };
+    // "Today", "Yesterday", or "Thu, 3 Dec": the heading for a day's entries in the feed.
+    const dayLabel = (date) => {
+        const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+        if (days === 0) return "Today";
+        if (days === 1) return "Yesterday";
+        return date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
     };
     const getDaysRemaining = () => Math.max(Math.ceil((TARGET_DATE - new Date()) / (1000 * 60 * 60 * 24)), 1);
     const accessToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
@@ -167,29 +180,70 @@ document.addEventListener("DOMContentLoaded", () => {
             .join("");
     };
 
+    // Money that left the account in this entry, for the day totals and the daily chart.
+    const moneyOut = (tx) => (describe(tx).tone === "out" ? Number(tx.approved_amount || 0) : 0);
+    const moneyIn = (tx) => (describe(tx).tone === "in" ? Number(tx.funds_added || 0) : 0);
+
+    const FILTERS = {
+        all: () => true,
+        out: (tx) => describe(tx).tone === "out",
+        in: (tx) => describe(tx).tone === "in",
+        review: (tx) => Boolean(tx.needs_review),
+    };
+    const EMPTY = {
+        all: "No transactions yet. Bank alerts appear here as they arrive.",
+        out: "No money out yet.",
+        in: "No money in yet.",
+        review: "Nothing to review.",
+    };
+
+    // The feed, grouped by day (newest first), each day headed by its money out and in.
     const renderLogs = () => {
-        if (transactions.length === 0) {
-            logsFeed.innerHTML = '<p class="empty-copy">No transactions yet. Bank alerts appear here as they arrive.</p>';
+        const shown = transactions.filter(FILTERS[feedFilter]);
+        if (shown.length === 0) {
+            logsFeed.innerHTML = `<p class="empty-copy">${EMPTY[feedFilter]}</p>`;
             return;
         }
-        logsFeed.innerHTML = transactions.map((tx) => {
-            const row = describe(tx);
-            const bank = tx.source === "GMAIL_SYNC";
-            const ref = tx.txn_ref ? `ref …${String(tx.txn_ref).slice(-4)}` : "";
-            const meta = [formatTime(tx.timestamp), bank && tx.category && tx.category !== "Unknown" ? tx.category : "", bank ? tx.channel : "", ref]
-                .filter(Boolean)
-                .join(" · ");
-            const note = bank ? "" : tx.message;
-            return `
-                <div class="txn${tx.needs_review ? " review" : ""}">
-                    <span class="txn-name">${escapeHtml(row.name)}</span>
-                    <span class="txn-amount ${row.tone}">${escapeHtml(row.amount)}</span>
-                    <span class="txn-meta">${escapeHtml(meta)}</span>
-                    <span class="txn-after">₹${formatCurrency(tx.remaining_balance)}</span>
-                    ${note ? `<span class="txn-note">${escapeHtml(note)}</span>` : ""}
-                </div>`;
+        const days = [];
+        shown.forEach((tx) => {
+            const date = new Date(tx.timestamp);
+            const key = Number.isNaN(date.getTime()) ? "unknown" : date.toDateString();
+            if (!days.length || days[days.length - 1].key !== key) days.push({ key, date, entries: [] });
+            days[days.length - 1].entries.push(tx);
+        });
+        logsFeed.innerHTML = days.map((day) => {
+            const out = day.entries.reduce((sum, tx) => sum + moneyOut(tx), 0);
+            const inn = day.entries.reduce((sum, tx) => sum + moneyIn(tx), 0);
+            const totals = [out ? `<span class="out">−₹${formatCurrency(out)}</span>` : "", inn ? `<span class="in">+₹${formatCurrency(inn)}</span>` : ""].join("");
+            const rows = day.entries.map((tx) => {
+                const row = describe(tx);
+                const bank = tx.source === "GMAIL_SYNC";
+                const ref = tx.txn_ref ? `ref …${String(tx.txn_ref).slice(-4)}` : "";
+                const meta = [timeOnly(tx.timestamp), bank && tx.category && tx.category !== "Unknown" ? tx.category : "", bank ? tx.channel : "", ref]
+                    .filter(Boolean)
+                    .join(" · ");
+                const note = bank ? "" : tx.message;
+                return `
+                    <div class="txn${tx.needs_review ? " review" : ""}">
+                        <span class="txn-name">${escapeHtml(row.name)}</span>
+                        <span class="txn-amount ${row.tone}">${escapeHtml(row.amount)}</span>
+                        <span class="txn-meta">${escapeHtml(meta)}</span>
+                        <span class="txn-after">₹${formatCurrency(tx.remaining_balance)}</span>
+                        ${note ? `<span class="txn-note">${escapeHtml(note)}</span>` : ""}
+                    </div>`;
+            }).join("");
+            const label = day.key === "unknown" ? "Unknown day" : dayLabel(day.date);
+            return `<div class="day"><div class="day-head"><span>${escapeHtml(label)}</span><span class="day-totals">${totals}</span></div>${rows}</div>`;
         }).join("");
     };
+
+    feedFilters.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-filter]");
+        if (!button) return;
+        feedFilter = button.dataset.filter;
+        feedFilters.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        renderLogs();
+    });
 
     const renderClassification = () => {
         const categoryTotals = {};
@@ -222,13 +276,29 @@ document.addEventListener("DOMContentLoaded", () => {
         const reviewTx = transactions.filter((tx) => tx.needs_review && tx.action_taken === "BANK_DEBIT");
         reviewCountEl.textContent = `${reviewTx.length} open`;
         reviewCountEl.toggleAttribute("data-zero", reviewTx.length === 0);
+        const usual = likelyCategories();
         reviewListEl.innerHTML = reviewTx.length
-            ? reviewTx.map(renderReviewCard).join("")
+            ? reviewTx.map((tx) => renderReviewCard(tx, usual)).join("")
             : '<p class="empty-copy">Nothing to sort. New payments the CFO is unsure about appear here.</p>';
     };
 
-    const renderReviewCard = (tx) => {
+    // The four categories you sort payments into most, for one-tap sorting; common ones until there is history.
+    const QUICK = 4;
+    const NOT_QUICK = new Set(["Unknown", "Income", "Refund", "Transfer"]);
+    const likelyCategories = () => {
+        const counts = {};
+        transactions.forEach((tx) => {
+            if (tx.action_taken !== "BANK_DEBIT" || tx.needs_review || !tx.category || NOT_QUICK.has(tx.category)) return;
+            counts[tx.category] = (counts[tx.category] || 0) + 1;
+        });
+        const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([category]) => category);
+        return [...new Set([...ranked, "Food", "Transport", "Shopping", "Household"])].slice(0, QUICK);
+    };
+
+    const renderReviewCard = (tx, usual) => {
         const selected = tx.category || "Unknown";
+        const guess = selected !== "Unknown" && CATEGORIES.includes(selected) ? [selected] : [];
+        const quick = [...new Set([...guess, ...usual])].slice(0, QUICK);
         const options = CATEGORIES.map((category) => `<option value="${category}" ${category === selected ? "selected" : ""}>${category}</option>`).join("");
         const meta = [formatTime(tx.timestamp), tx.upi_vpa || tx.upi_handle || tx.channel || "UPI", tx.txn_ref ? `ref …${String(tx.txn_ref).slice(-4)}` : ""]
             .filter(Boolean)
@@ -240,19 +310,24 @@ document.addEventListener("DOMContentLoaded", () => {
                     <span class="review-amount">₹${formatCurrency(tx.approved_amount)}</span>
                 </div>
                 <span class="review-meta">${escapeHtml(meta)}</span>
-                <select aria-label="Category for ${escapeHtml(payeeName(tx))}">${options}</select>
+                <div class="quick-picks" role="group" aria-label="Sort ${escapeHtml(payeeName(tx))} as">
+                    ${quick.map((category) => `<button class="filter quick" type="button" data-category="${escapeHtml(category)}">${escapeHtml(category)}</button>`).join("")}
+                </div>
+                <select aria-label="Other category for ${escapeHtml(payeeName(tx))}">${options}</select>
                 <button class="btn btn-primary review-save" type="button">Save</button>
             </div>
         `;
     };
 
+    // A quick pick saves its own category; Save saves the select's.
     reviewListEl.addEventListener("click", async (event) => {
-        const button = event.target.closest(".review-save");
+        const button = event.target.closest(".review-save, .quick");
         if (!button) return;
         const card = button.closest(".review-card");
         const transactionId = card.dataset.transactionId;
-        const category = card.querySelector("select").value;
-        button.disabled = true;
+        const category = button.dataset.category || card.querySelector("select").value;
+        const label = button.textContent;
+        card.querySelectorAll("button").forEach((b) => (b.disabled = true));
         button.textContent = "Saving";
         try {
             const res = await apiFetch(`/transactions/${encodeURIComponent(transactionId)}/classify`, {
@@ -264,30 +339,39 @@ document.addEventListener("DOMContentLoaded", () => {
             await fetchState(false);
         } catch (err) {
             alert(err.message);
-            button.disabled = false;
-            button.textContent = "Save";
+            card.querySelectorAll("button").forEach((b) => (b.disabled = false));
+            button.textContent = label;
         }
     });
 
-    const drawRunwayChart = () => {
-        const svgWidth = 600, svgHeight = 80;
-        const pointsBase = [DEFAULT_BALANCE, ...[...transactions].reverse().map((tx) => tx.remaining_balance)];
-        if (pointsBase[pointsBase.length - 1] !== currentBalance) pointsBase.push(currentBalance);
-        const maxBalance = Math.max(DEFAULT_BALANCE, ...pointsBase);
-        const stepX = svgWidth / (Math.max(pointsBase.length, 3) - 1);
-        const points = pointsBase.map((val, idx) => ({
-            x: idx * stepX,
-            y: 6 + (1 - Math.max(val / maxBalance, 0)) * 68,
-        }));
-        const dLine = points.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
-        const dArea = `M ${points[0].x} ${svgHeight} L ${points.map((p) => `${p.x} ${p.y}`).join(" L ")} L ${points[points.length - 1].x} ${svgHeight} Z`;
-        runwayChartEl.innerHTML = `
-            <defs><linearGradient id="runwayFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="currentColor" stop-opacity="0.28"></stop>
-                <stop offset="1" stop-color="currentColor" stop-opacity="0"></stop>
-            </linearGradient></defs>
-            <path class="chart-area" d="${dArea}"></path><path class="chart-line" d="${dLine}"></path>`;
+    const drawCharts = () => {
+        const daysLeft = daysLeftFromServer ?? getDaysRemaining();
+        window.CfoCharts.burndown({
+            svg: runwayChartEl,
+            readout: document.getElementById("runwayReadout"),
+            table: document.getElementById("runwayTable"),
+            transactions,
+            currentBalance,
+            daysLeft,
+        });
+        window.CfoCharts.dailySpend({
+            svg: document.getElementById("dailyChart"),
+            readout: document.getElementById("dailyReadout"),
+            table: document.getElementById("dailyTable"),
+            legend: document.getElementById("dailyBudgetKey"),
+            transactions,
+            out: moneyOut,
+            budget: Math.max(Math.round(currentBalance / daysLeft), 0),
+        });
     };
+
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            if (!privateApp.hidden) drawCharts();
+        }, 150);
+    });
 
     const fetchState = async () => {
         try {
@@ -326,7 +410,7 @@ document.addEventListener("DOMContentLoaded", () => {
             renderStats();
             renderLogs();
             renderClassification();
-            drawRunwayChart();
+            drawCharts();
             balanceAmountEl.textContent = formatCurrency(currentBalance);
             return true;
         } catch (err) {

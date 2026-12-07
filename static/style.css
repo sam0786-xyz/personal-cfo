@@ -18,13 +18,14 @@
     --border-strong: rgba(255, 255, 255, 0.13);
     --text: #f4f4f5;
     --muted: #a1a1aa;
-    --faint: #71717a;
+    --faint: #8b8b94; /* 5:1 or more on every surface; small mono labels need it */
     --positive: #34d399;
     --positive-soft: rgba(52, 211, 153, 0.1);
     --info: #818cf8;
     --info-soft: rgba(129, 140, 248, 0.12);
     --negative: #fb7185;
     --negative-soft: rgba(251, 113, 133, 0.1);
+    --chart-out: #f06a7f; /* money-out bars: a step deeper than the text red, inside the dark chart lightness band */
     --warning: #fbbf24;
     --warning-soft: rgba(251, 191, 36, 0.12);
     --radius-card: 18px;
@@ -363,8 +364,7 @@ select:focus {
 .hero {
     align-items: center;
     text-align: center;
-    padding: 24px 18px 0;
-    overflow: hidden;
+    padding: 24px 18px 18px;
     gap: 10px;
 }
 
@@ -472,28 +472,154 @@ select:focus {
     font-weight: 600;
 }
 
-/* The runway sits flush with the card's bottom edge. */
-.chart-container {
-    width: calc(100% + 36px);
-    margin: 4px -18px 0;
+/* --- Charts: thin marks, hairline solid grid, text in text colours --- */
+
+.legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--muted);
 }
 
-.chart-container svg {
+.key {
+    display: inline-block;
+    width: 14px;
+    height: 2px;
+    border-radius: 1px;
+}
+
+.key + .key {
+    margin-left: 8px;
+}
+
+.key.series {
+    background: var(--info);
+}
+
+.key.pace {
+    background: var(--faint);
+}
+
+.key.budget {
+    height: 1px;
+    background: var(--muted);
+}
+
+.readout {
+    min-height: 20px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.chart {
     display: block;
     width: 100%;
-    height: 64px;
-    color: var(--info);
+    height: auto;
+    overflow: visible;
+    touch-action: pan-y;
+    border-radius: 8px;
 }
 
-.chart-area {
-    fill: url(#runwayFill);
+#runwayChart {
+    height: 168px;
 }
 
-.chart-line {
+#dailyChart {
+    height: 150px;
+}
+
+.chart .grid {
+    stroke: var(--border);
+    stroke-width: 1;
+}
+
+.chart .tick {
+    fill: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.chart .series {
     fill: none;
     stroke: var(--info);
-    stroke-width: 1.75;
-    vector-effect: non-scaling-stroke;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.chart .wash {
+    fill: var(--info);
+    opacity: 0.1;
+}
+
+.chart .pace {
+    stroke: var(--faint);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.chart .dot {
+    fill: var(--info);
+    stroke: var(--card);
+    stroke-width: 2;
+}
+
+.chart .cross {
+    stroke: var(--muted);
+    stroke-width: 1;
+}
+
+.chart .bar {
+    fill: var(--chart-out);
+    transition: opacity 140ms var(--ease);
+}
+
+.chart:hover .bar:not(.on),
+.chart:focus-visible .bar:not(.on) {
+    opacity: 0.55;
+}
+
+.chart .budget {
+    stroke: var(--muted);
+    stroke-width: 1;
+}
+
+.numbers > summary {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.numbers table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+}
+
+.numbers th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--faint);
+}
+
+.numbers th:not(:first-child),
+.numbers td:not(:first-child) {
+    text-align: right;
+}
+
+.numbers td,
+.numbers th {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
 }
 
 /* --- Review queue --- */
@@ -542,6 +668,22 @@ select:focus {
     line-height: 18px;
     color: var(--faint);
     overflow-wrap: anywhere;
+}
+
+.quick-picks {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.filter.quick {
+    min-height: 40px;
+}
+
+.filter.quick:disabled {
+    opacity: 0.5;
+    cursor: default;
 }
 
 .empty-copy {
@@ -633,7 +775,77 @@ details[open] > summary {
     margin-bottom: 8px;
 }
 
-/* --- Audit feed: what happened, then the balance after it --- */
+/* --- Audit feed: grouped by day, filtered by chips, then the balance after each entry --- */
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.filter {
+    font: inherit;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.04em;
+    min-height: 32px;
+    padding: 7px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 140ms var(--ease), color 140ms var(--ease), transform 140ms var(--ease);
+}
+
+.filter:active {
+    transform: scale(0.97);
+}
+
+.filter[aria-pressed="true"] {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
+}
+
+.day + .day {
+    margin-top: 8px;
+}
+
+.day-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0 6px;
+    border-bottom: 1px solid var(--border-strong);
+    background: var(--card);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.day-totals {
+    display: inline-flex;
+    gap: 10px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+}
+
+.day-totals .out {
+    color: var(--negative);
+}
+
+.day-totals .in {
+    color: var(--positive);
+}
 
 .ledger {
     display: flex;
@@ -747,6 +959,7 @@ details[open] > summary {
         grid-template-columns: 1fr 1fr;
         grid-template-areas:
             "balance balance"
+            "runway daily"
             "review spend"
             "ledger ledger"
             "rules rules"
@@ -757,13 +970,15 @@ details[open] > summary {
 
     .area-balance { grid-area: balance; }
     .area-review { grid-area: review; }
+    .area-runway { grid-area: runway; }
+    .area-daily { grid-area: daily; }
     .area-spend { grid-area: spend; }
     .area-ledger { grid-area: ledger; }
     .area-rules { grid-area: rules; }
     .area-footer { grid-area: footer; }
 
     .hero {
-        padding-top: 32px;
+        padding: 32px 18px 24px;
     }
 
     .balance {
@@ -775,9 +990,6 @@ details[open] > summary {
         max-width: 40rem;
     }
 
-    .chart-container svg {
-        height: 96px;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
