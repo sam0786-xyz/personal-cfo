@@ -1,12 +1,13 @@
 """SELFMAX finance summary: service-to-service auth and aggregate-only output."""
 
+import inspect
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app import config, security
 from app.config import IST
-from app.routes.selfmax import build_balance_history, build_finance_summary
+from app.routes.selfmax import build_balance_history, build_finance_summary, finance_summary
 from tests.conftest import AUTH_HEADERS
 
 AUDIENCE = "https://cfo.example.com/v1/selfmax"
@@ -176,3 +177,8 @@ class TestBalanceHistory:
         late = datetime(2026, 12, 14, 23, 30, tzinfo=IST)  # 18:00 UTC: still 14 Dec in India
         wallet = {"current_balance": 10, "transactions": [self.entry(late.astimezone(UTC), 400)]}
         assert build_balance_history(wallet, NOW, days=2)[0].date == "2026-12-14"
+
+
+def test_summary_handler_runs_in_a_worker_thread():
+    # Its reads block; as a coroutine it held the event loop and concurrent calls timed out.
+    assert not inspect.iscoroutinefunction(finance_summary)

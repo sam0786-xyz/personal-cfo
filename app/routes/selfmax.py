@@ -128,7 +128,9 @@ def build_finance_summary(wallet: dict, now: datetime, cards: dict[str, dict] | 
     )
 
 
+# A plain def: FastAPI runs it in a worker thread. Its Firestore reads and token check block,
+# and as async def they held the event loop, so concurrent calls queued and timed out.
 @router.get("/v1/selfmax/finance-summary", response_model=FinanceSummary)
-async def finance_summary(request: Request):
+def finance_summary(request: Request):
     security.require_selfmax_caller(request)
     return build_finance_summary(state.load_state(), datetime.now(IST), card.load_cards())
