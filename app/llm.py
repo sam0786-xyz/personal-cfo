@@ -17,6 +17,15 @@ def get_client():
     return httpx.Client(headers={"Authorization": f"Bearer {config.OPENROUTER_API_KEY}"}, timeout=45)
 
 
+def _json_schema(schema: type[BaseModel]) -> dict:
+    """The model's schema with every field required: it leaves out fields that have a default."""
+    result = schema.model_json_schema()
+    for part in (result, *result.get("$defs", {}).values()):
+        if "properties" in part:
+            part["required"] = list(part["properties"])
+    return result
+
+
 def _structured(client, system: str, prompt: str, schema: type[BaseModel]) -> dict:
     with client:
         response = client.post("https://openrouter.ai/api/v1/chat/completions", json={
@@ -27,7 +36,7 @@ def _structured(client, system: str, prompt: str, schema: type[BaseModel]) -> di
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema(), "strict": False},
+                "json_schema": {"name": schema.__name__, "schema": _json_schema(schema), "strict": False},
             },
         })
         response.raise_for_status()

@@ -30,6 +30,8 @@ def test_configured_model_and_private_routing(monkeypatch):
         assert call["model"] == config.OPENROUTER_MODEL
         assert call["provider"]["zdr"] and call["provider"]["data_collection"] == "deny"
         assert call["response_format"]["type"] == "json_schema"
+        schema = call["response_format"]["json_schema"]["schema"]
+        assert schema["required"] == list(schema["properties"])  # or the model leaves out fields with a default
         assert call["reasoning"] == {"effort": "low"}
 
 
