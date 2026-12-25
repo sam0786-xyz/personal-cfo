@@ -224,7 +224,7 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
     """Run one message through the security gates and reconcile it.
 
     Returns ``(done, created)``. ``done`` is False only when a bank email passed
-    the gates but Gemini could not parse it, so it should be retried.
+    the gates but OpenRouter could not parse it, so it should be retried.
     Gmail label filters are treated as best-effort (Layer 1); the
     deterministic gates below are what actually guarantee OTP safety."""
     try:
@@ -269,7 +269,7 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
 
     txn_data = llm.parse_bank_email(safe_body_text)
     if not txn_data:
-        # Gemini failed (bad key, outage, quota): keep the email for retry
+        # OpenRouter failed (bad key, outage, quota): keep the email for retry
         # instead of marking it processed, so the transaction is not lost.
         logger.warning(f"Bank email {msg_id} could not be parsed; will retry on the next notification.")
         return False, 0

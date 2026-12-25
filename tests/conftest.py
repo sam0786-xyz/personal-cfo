@@ -6,7 +6,7 @@ import os
 # existing variables, so this also shields tests from a local .env file.
 os.environ["CFO_ACCESS_TOKEN"] = "test-token"
 os.environ["CFO_AUTH_DISABLED"] = ""
-os.environ["GEMINI_API_KEY"] = ""
+os.environ["OPENROUTER_API_KEY"] = ""
 os.environ["GCP_PROJECT"] = "test-project"
 os.environ["CFO_TARGET_DATE"] = ""
 os.environ["PUBSUB_AUDIENCE"] = ""
