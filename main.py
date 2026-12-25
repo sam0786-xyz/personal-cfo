@@ -6,7 +6,7 @@ All logic lives in the ``app`` package:
 - app.state           transactional Firestore state + append-only ledger
 - app.classification  rule cascade + human-in-the-loop learning
 - app.agent           CFO decision math (pure, unit-tested)
-- app.llm             Gemini structured-output calls
+- app.llm             OpenRouter structured-output calls
 - app.gmail_pipeline  Gmail history processing
 """
 

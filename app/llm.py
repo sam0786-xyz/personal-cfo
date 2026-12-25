@@ -1,55 +1,49 @@
-"""Gemini client and structured-output calls.
-
-The client is created lazily so the app (and the test suite) can import
-without credentials. All calls use response schemas — the model never
-returns free-form text into the pipeline.
-"""
+"""OpenRouter structured extraction, classification and voice decisions."""
 
 import json
 import logging
 
-from google import genai
-from google.genai import types
+import httpx
 from pydantic import BaseModel
 
 from app import config
 
 logger = logging.getLogger("personal-cfo")
 
-_client = None
-_client_initialized = False
-
 
 def get_client():
-    global _client, _client_initialized
-    if not _client_initialized:
-        _client = genai.Client(api_key=config.GEMINI_API_KEY) if config.GEMINI_API_KEY else None
-        _client_initialized = True
-    return _client
+    if not config.OPENROUTER_API_KEY:
+        return None
+    return httpx.Client(headers={"Authorization": f"Bearer {config.OPENROUTER_API_KEY}"}, timeout=45)
 
 
-SAFETY_SETTINGS = [
-    types.SafetySetting(
-        category=types.HarmCategory.HARM_CATEGORY_HARASSMENT,
-        threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    ),
-    types.SafetySetting(
-        category=types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
-        threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    ),
-    types.SafetySetting(
-        category=types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
-        threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    ),
-    types.SafetySetting(
-        category=types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
-        threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    ),
-]
+def _json_schema(schema: type[BaseModel]) -> dict:
+    """The model's schema with every field required: it leaves out fields that have a default."""
+    result = schema.model_json_schema()
+    for part in (result, *result.get("$defs", {}).values()):
+        if "properties" in part:
+            part["required"] = list(part["properties"])
+    return result
 
-# Gemini 4 models default to "high" thinking, and thinking tokens are billed as
-# output. These calls are extraction and classification, so keep it low.
-THINKING_CONFIG = types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
+
+def _structured(client, system: str, prompt: str, schema: type[BaseModel]) -> dict:
+    with client:
+        response = client.post("https://openrouter.ai/api/v1/chat/completions", json={
+            "model": config.OPENROUTER_MODEL,
+            "max_tokens": 2048,  # includes thinking tokens
+            "reasoning": {"effort": "low"},  # extraction and classification; thinking is billed as output
+            "provider": {"require_parameters": True, "data_collection": "deny", "allow_fallbacks": False, "zdr": True},
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": schema.__name__, "schema": _json_schema(schema), "strict": False},
+            },
+        })
+        response.raise_for_status()
+        choice = response.json()["choices"][0]
+        if choice.get("finish_reason") != "stop":
+            raise ValueError("Incomplete model response")
+        return schema.model_validate_json(choice["message"]["content"]).model_dump()
 
 
 class BankTransaction(BaseModel):
@@ -101,23 +95,12 @@ def parse_bank_email(body_text: str) -> dict | None:
     """Extract structured transaction data from a (pre-sanitized) bank email."""
     client = get_client()
     if client is None:
-        logger.error("Gemini client not configured.")
+        logger.error("OpenRouter client not configured.")
         return None
     try:
-        response = client.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=body_text,
-            config=types.GenerateContentConfig(
-                system_instruction=BANK_PARSER_PROMPT,
-                response_mime_type="application/json",
-                response_schema=BankTransaction,
-                safety_settings=SAFETY_SETTINGS,
-                thinking_config=THINKING_CONFIG,
-            ),
-        )
-        return json.loads(response.text.strip())
-    except Exception as e:
-        logger.error(f"Gemini bank email parsing error: {e}")
+        return _structured(client, BANK_PARSER_PROMPT, body_text, BankTransaction)
+    except Exception as error:
+        logger.error("Bank email parsing failed: %s", type(error).__name__)
         return None
 
 
@@ -137,19 +120,9 @@ def classify_structured_transaction(sanitized_payload: dict, categories: set[str
         "Set confidence below 0.78 when the fields are not enough; those will go to user review."
     )
     try:
-        response = client.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=json.dumps(sanitized_payload),
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                response_mime_type="application/json",
-                response_schema=TransactionClassification,
-                thinking_config=THINKING_CONFIG,
-            ),
-        )
-        return json.loads(response.text.strip())
-    except Exception as e:
-        logger.warning(f"LLM classification skipped: {e}")
+        return _structured(client, system_prompt, json.dumps(sanitized_payload), TransactionClassification)
+    except Exception as error:
+        logger.warning("Classification skipped: %s", type(error).__name__)
         return None
 
 
@@ -157,16 +130,8 @@ def run_agent_decision(prompt_text: str, system_instruction: str) -> dict:
     """Run the CFO agent prompt and return the structured decision."""
     client = get_client()
     if client is None:
-        raise RuntimeError("GEMINI_API_KEY is not configured.")
-    response = client.models.generate_content(
-        model=config.GEMINI_MODEL,
-        contents=prompt_text,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            response_mime_type="application/json",
-            response_schema=AgentDecision,
-            safety_settings=SAFETY_SETTINGS,
-            thinking_config=THINKING_CONFIG,
-        ),
-    )
-    return json.loads(response.text.strip())
+        raise RuntimeError("OPENROUTER_API_KEY is not configured.")
+    try:
+        return _structured(client, system_instruction, prompt_text, AgentDecision)
+    except Exception:
+        raise RuntimeError("OpenRouter could not complete the decision.") from None

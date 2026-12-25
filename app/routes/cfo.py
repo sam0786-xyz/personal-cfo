@@ -62,7 +62,7 @@ async def cfo_check(expense_request: ExpenseRequest, request: Request):
     if not prompt_text:
         raise HTTPException(status_code=400, detail="Send JSON with expense_text, text, input, or query.")
     if llm.get_client() is None:
-        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is not configured.")
+        raise HTTPException(status_code=500, detail="OPENROUTER_API_KEY is not configured.")
 
     days_left = config.days_until_target()
     # Read once to build the prompt; the mutation below re-reads inside a

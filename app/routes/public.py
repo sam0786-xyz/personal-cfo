@@ -41,7 +41,7 @@ async def public_profile():
                 "detail": "Moving from raw audit feed to categorized spending, rewards inventory, obligations, and proactive CFO recommendations.",
             },
         ],
-        "stack": ["FastAPI", "Firestore", "Gmail API", "Pub/Sub", "Gemini", "Cloud Run", "Vanilla JS"],
+        "stack": ["FastAPI", "Firestore", "Gmail API", "Pub/Sub", "OpenRouter", "Cloud Run", "Vanilla JS"],
     }
 
 

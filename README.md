@@ -4,7 +4,7 @@
 
 An autonomous financial agent that tracks spending via voice commands **and** reconciles real bank transactions from Gmail — with a deterministic security firewall that guarantees OTPs never reach the LLM.
 
-**Live**: [cfo.sam18.xyz](https://cfo.sam18.xyz) · FastAPI · Gemini · Firestore · Cloud Run
+**Live**: [cfo.sam18.xyz](https://cfo.sam18.xyz) · FastAPI · OpenRouter · Firestore · Cloud Run
 
 ---
 
@@ -40,7 +40,7 @@ graph TB
     end
 
     subgraph "Core Engine"
-        GEM["Gemini 4 Hydrogen<br/>(schema-constrained output)"]
+        GEM["Gemini 4 Hydrogen via OpenRouter<br/>(schema-constrained output)"]
         CLS["Classification cascade<br/>learned → keyword → recurring → LLM → human review"]
         FS["Firestore<br/>(transactional wallet + append-only ledger)"]
         SM["Secret Manager"]
@@ -75,7 +75,7 @@ The bank sends transaction alerts **and** OTPs from the same address, so a hard 
 |:---:|:---|:---|
 | 1 | Gmail filter | Negative keyword match — OTP/PIN emails never get labeled (best-effort) |
 | 2 | `app/security.py` | Subject gate: hard-blocks credential keywords, **default-denies** unknown subjects |
-| 3 | `app/security.py` | Body sanitizer: redacts OTP-shaped digits *before* any text reaches Gemini |
+| 3 | `app/security.py` | Body sanitizer: redacts OTP-shaped digits *before* any text reaches OpenRouter |
 
 Layers 2–3 are pure functions covered by adversarial tests (mixed "OTP for your UPI payment" subjects, credentials buried in transaction footers, etc.). Raw email bodies are never logged and never persisted — only the structured transaction survives.
 
@@ -114,7 +114,7 @@ personal-cfo/
 │   ├── normalization.py     # payee/VPA/identity normalization
 │   ├── classification.py    # rule cascade + human-in-the-loop learning
 │   ├── agent.py             # CFO decision math (pure, unit-tested)
-│   ├── llm.py               # Gemini structured-output calls (lazy client)
+│   ├── llm.py               # OpenRouter structured-output calls (lazy client)
 │   ├── gmail_pipeline.py    # Gmail history processing + reconciliation
 │   └── routes/              # public, cfo, gmail, selfmax endpoint groups
 ├── tests/                   # 127 tests: adversarial OTP cases, cascade, state, API auth
@@ -139,7 +139,7 @@ All deployment-specific values are environment variables:
 
 | Variable | Required | Purpose |
 |:---|:---:|:---|
-| `GEMINI_API_KEY` | ✅ | Gemini API access |
+| `OPENROUTER_API_KEY` | ✅ | OpenRouter API access |
 | `GCP_PROJECT` | ✅ | Firestore / Secret Manager / Pub/Sub project |
 | `CFO_ACCESS_TOKEN` | ✅ | Private dashboard token (or `CFO_AUTH_DISABLED=true` locally) |
 | `PUBSUB_AUDIENCE` | recommended | OIDC audience for webhook verification (your webhook URL) |
@@ -152,7 +152,7 @@ All deployment-specific values are environment variables:
 | `CFO_DEFAULT_BALANCE` | | Starting runway balance (default `5000`) |
 | `CFO_TARGET_DATE` | | Fixed runway end date (`YYYY-MM-DD`); defaults to a rolling 30-day horizon |
 | `CFO_ALLOWED_ORIGINS` | | CORS origins, comma-separated |
-| `GEMINI_MODEL` | | Model override (default `gemini-4-hydrogen`). Calls set `thinking_level=low`, which needs a model that supports thinking levels |
+| `OPENROUTER_MODEL` | | Model override (default `google/gemini-4-hydrogen`). Calls use low reasoning, and need JSON schema support and a zero-retention endpoint |
 
 Seed values for the liquidity/synthetic-asset models (`CFO_LIQUID_SEED_PRINCIPAL`, `CFO_SEED_AXIS_EDGE_POINTS`, `CFO_SEED_GITHUB_CREDITS_USD`, `CFO_DEFAULT_API_BURN_USD`) all default to zero.
 
@@ -163,7 +163,7 @@ Seed values for the liquidity/synthetic-asset models (`CFO_LIQUID_SEED_PRINCIPAL
 ```bash
 git clone https://github.com/sam0786-xyz/personal-cfo.git
 cd personal-cfo
-cp .env.example .env   # fill in GEMINI_API_KEY etc.
+cp .env.example .env   # fill in OPENROUTER_API_KEY etc.
 uv run uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
@@ -289,7 +289,7 @@ Private endpoints accept `Authorization: Bearer <token>`, `X-CFO-Token: <token>`
 
 ## Stack
 
-Python 3.13 · FastAPI · Gemini 4 Hydrogen (schema-constrained output) · Cloud Firestore · Gmail API + Pub/Sub · Secret Manager · Cloud Scheduler · Cloud Run · vanilla HTML/CSS/JS · uv · pytest + ruff + GitHub Actions
+Python 3.13 · FastAPI · Gemini 4 Hydrogen via OpenRouter (schema-constrained output) · Cloud Firestore · Gmail API + Pub/Sub · Secret Manager · Cloud Scheduler · Cloud Run · vanilla HTML/CSS/JS · uv · pytest + ruff + GitHub Actions
 
 ## License
 

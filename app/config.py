@@ -15,8 +15,8 @@ load_dotenv()
 IST = ZoneInfo("Asia/Kolkata")
 
 # --- Core services ---
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
+OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "google/gemini-4-hydrogen")
 GCP_PROJECT = os.environ.get("GCP_PROJECT")  # falls back to ambient credentials
 
 # --- Private access ---
@@ -71,7 +71,7 @@ FOREX_MARKUP = 1.02
 # transaction is also written to the append-only `cfo_ledger` collection.
 MAX_WALLET_TRANSACTIONS = int(os.environ.get("CFO_MAX_WALLET_TRANSACTIONS", "250"))
 MAX_PROCESSED_MESSAGE_IDS = 100
-# Bank emails whose Gemini parse failed, retried on every notification.
+# Bank emails whose OpenRouter parse failed, retried on every notification.
 MAX_PENDING_MESSAGE_IDS = 50
 
 ALLOWED_ORIGINS = [
