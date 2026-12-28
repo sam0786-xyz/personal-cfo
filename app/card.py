@@ -12,6 +12,7 @@ a stable wording, and nothing from them is sent anywhere. An email that does not
 match is skipped (and logged without its contents).
 """
 
+import copy
 import hashlib
 import logging
 import re
@@ -43,6 +44,12 @@ ICICI_PURCHASE = re.compile(
     r"and Total Credit Limit is INR\s*(?P<total>[\d,]+(?:\.\d+)?)",
     re.IGNORECASE,
 )
+# "Payment of Rs. 900.00 was received on your EXAMPLE Credit Card ending with XX0000 on 05 Jan 2026."
+IDFC_PAYMENT = re.compile(
+    r"Payment of Rs\.?\s*(?P<amount>[\d,]+(?:\.\d+)?)\s+was received on your .{0,60}?Credit Card ending with\s+\S+\s+"
+    r"on\s+(?P<date>\d{1,2}\s+[A-Za-z]{3}\s+\d{4})",
+    re.IGNORECASE,
+)
 # "We have received payment of INR 900.00 on your ICICI Bank Credit Card account 0000 XXXX XXXX 0000 on 05-Jan-2026."
 ICICI_PAYMENT = re.compile(
     r"received payment of INR\s*(?P<amount>[\d,]+(?:\.\d+)?)\s+on your ICICI Bank Credit Card account\s+.{0,40}?"
@@ -53,11 +60,11 @@ ICICI_PAYMENT = re.compile(
 
 def is_card_alert_subject(subject: str, key: str = IDFC) -> bool:
     """Only card alerts pass; anything credential-related does not. For the IDFC card only debit alerts
-    pass; for the ICICI card any credit card email passes the subject check and must then match a pattern."""
+    and payment receipts pass; for the ICICI card any credit card email passes the subject check and must then match a pattern."""
     subject_lower = (subject or "").lower()
     if any(kw in subject_lower for kw in security.BLOCK_KEYWORDS) or "credit card" not in subject_lower:
         return False
-    return key != IDFC or "debit alert" in subject_lower
+    return key != IDFC or "debit alert" in subject_lower or subject_lower.startswith("payment received")
 
 
 def _number(text: str) -> float:
@@ -65,8 +72,14 @@ def _number(text: str) -> float:
 
 
 def parse_card_alert(body: str) -> dict | None:
-    """Amount, merchant, time, and available limit from a card purchase alert, or None if it does not match."""
+    """A purchase (amount, merchant, time, available limit) or a bill payment from an IDFC card email, or None if it matches neither."""
     text = " ".join((body or "").split())
+    if payment := IDFC_PAYMENT.search(text):
+        try:
+            paid_on = datetime.strptime(payment["date"], "%d %b %Y").date()
+        except ValueError:
+            return None
+        return {"kind": "payment", "amount": round(_number(payment["amount"]), 2), "paid_on": paid_on.isoformat()}
     purchase, available = PURCHASE.search(text), AVAILABLE.search(text)
     if not purchase or not available:
         return None
@@ -127,11 +140,22 @@ def card_doc(key: str = IDFC):
     return state.get_db().collection("cfo_state").document("card" if key == IDFC else f"card_{key}")
 
 
+def legacy_payment_id(paid_on: str, amount: float) -> str:
+    """How payments were identified before their email was: two equal payments on one day looked the same."""
+    return hashlib.sha256(f"payment|{paid_on}|{amount}".encode()).hexdigest()[:16]
+
+
 def _apply_payment(card: dict, payment: dict, now: datetime) -> bool:
-    payment_id = hashlib.sha256(f"payment|{payment['paid_on']}|{payment['amount']}".encode()).hexdigest()[:16]
+    # The banks' emails carry no payment reference, so the email itself identifies the payment.
+    payment_id = hashlib.sha256(f"payment|{payment['message_id']}".encode()).hexdigest()[:16]
     payments = card.get("payments") or []
-    if any(p.get("id") == payment_id for p in payments):
+    if any(payment_id in (p["id"], p.get("alias")) for p in payments):
         return False
+    old_id = legacy_payment_id(payment["paid_on"], payment["amount"])
+    for p in payments:
+        if p["id"] == old_id and "alias" not in p:
+            p["alias"] = payment_id  # the same payment: SELFMAX knows it by the old ID, so that stays
+            return False
     payments.insert(0, {"id": payment_id, "paid_on": payment["paid_on"], "amount": payment["amount"]})
     payments.sort(key=lambda p: p["paid_on"], reverse=True)
     card["payments"] = payments[:MAX_CARD_PAYMENTS]
@@ -166,9 +190,10 @@ def record_card_alert(alert: dict, key: str = IDFC) -> bool:
     def callback(txn):
         doc = card_doc(key)
         snapshot = doc.get(transaction=txn)
-        card = snapshot.to_dict() if snapshot.exists else {}
+        card = copy.deepcopy(snapshot.to_dict()) if snapshot.exists else {}
+        before = copy.deepcopy(card)
         created = apply_card_alert(card, alert, datetime.now(IST))
-        if created:
+        if card != before:
             txn.set(doc, card)
         return created
 

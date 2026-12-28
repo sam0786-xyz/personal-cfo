@@ -2,8 +2,8 @@
 
 Order matters: learned rules (user corrections) beat keyword heuristics,
 which beat recurring-pattern inference, which beats the LLM fallback.
-Anything still unresolved is queued for human review, and each human
-correction becomes a learned rule that retroactively reclassifies.
+Anything still unresolved is queued for human review, and selected payee corrections
+can become learned rules.
 """
 
 import hashlib
@@ -18,8 +18,11 @@ from app.normalization import (
     normalize_payee,
     normalize_transaction_record,
 )
+from app.reimbursements import ONE_OFF, remaining
 
 CATEGORIES = {
+    *ONE_OFF,
+    "Fitness", "Entertainment", "Insurance", "Groceries", "Personal Care",
     "Food",
     "Transport",
     "Shopping",
@@ -71,7 +74,7 @@ def validate_category(category: str) -> str:
 def sanitize_rule(rule: dict) -> dict | None:
     pattern = normalize_payee(rule.get("pattern") or rule.get("payee") or "")
     category = rule.get("category", "Unknown")
-    if not pattern or category not in CATEGORIES:
+    if not pattern or category not in CATEGORIES - ONE_OFF:
         return None
     now = datetime.now(IST).isoformat()
     return {
@@ -156,7 +159,7 @@ def apply_recurring_pattern(transaction: dict, transactions: list[dict]) -> dict
         existing_payee = normalize_payee(existing.get("merchant_normalized") or existing.get("payee_normalized") or existing.get("upi_vpa"))
         existing_amount = get_transaction_amount(existing)
         category = existing.get("category")
-        if existing_payee == payee and category and category != "Unknown" and abs(existing_amount - amount) <= max(5, amount * 0.03):
+        if existing_payee == payee and category in CATEGORIES - ONE_OFF - {"Unknown", "Income", "Refund"} and existing.get("action_taken") != "BANK_CREDIT" and abs(existing_amount - amount) <= max(5, amount * 0.03):
             matches[category] = matches.get(category, 0) + 1
     if not matches:
         return None
@@ -185,12 +188,12 @@ def classify_with_llm(transaction: dict) -> dict | None:
         "upi_handle": transaction.get("upi_handle"),
         "classification_context": "Minimal context only. If merchant text contains conflicting signals such as Uber plus food/eats, resolve from the text if confident.",
     }
-    parsed = llm.classify_structured_transaction(sanitized_payload, CATEGORIES)
+    parsed = llm.classify_structured_transaction(sanitized_payload, CATEGORIES - ONE_OFF)
     if not parsed:
         return None
     category = parsed.get("category", "Unknown")
     confidence = float(parsed.get("confidence", 0.0) or 0.0)
-    if category not in CATEGORIES or confidence < 0.78:
+    if category not in CATEGORIES - ONE_OFF or confidence < 0.78:
         return None
     return {
         "category": category,
@@ -208,6 +211,10 @@ def classify_transaction(transaction: dict, state: dict) -> dict:
     if transaction.get("action_taken") == "BANK_CREDIT" or txn_type == "INBOUND":
         merchant_text = " ".join([transaction.get("merchant", ""), transaction.get("message", "")]).lower()
         is_refund = any(word in merchant_text for word in ["refund", "reversal", "reversed", "cashback"])
+        possible = any(0 < get_transaction_amount(transaction) <= remaining(c) for c in state.get("reimbursements", {}).values())
+        if not is_refund and (possible or transaction.get("channel") == "UPI" or transaction.get("upi_vpa")):
+            return {**transaction, "category": "Unknown", "needs_review": True, "classification_source": "review",
+                    "classification_reason": "Check whether this is income, a transfer or a reimbursement."}
         return {
             **transaction,
             "category": "Refund" if is_refund else "Income",
@@ -289,7 +296,7 @@ def reclassify_similar_transactions(state: dict, rule: dict, skip_id: str = "") 
     for transaction in state.get("transactions", []):
         if skip_id and transaction.get("id") == skip_id:
             continue
-        if not transaction.get("needs_review"):
+        if not transaction.get("needs_review") or transaction.get("action_taken") == "BANK_CREDIT":
             continue
         if not transaction_matches_rule(transaction, rule):
             continue

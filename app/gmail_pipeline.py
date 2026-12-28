@@ -236,7 +236,7 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
             .execute()
         )
     except Exception as fetch_err:
-        logger.warning(f"Skipping message {msg_id}: {fetch_err}")
+        logger.warning(f"Skipping message {msg_id}: {type(fetch_err).__name__}")
         return True, 0
 
     headers = {h["name"].lower(): h["value"] for h in msg_meta.get("payload", {}).get("headers", [])}
@@ -251,13 +251,13 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
 
     # Layer 2: subject-line gate.
     if not security.is_safe_transaction_email(subject):
-        logger.info(f"Layer 2 blocked: {subject[:50]}...")
+        logger.info(f"Bank email {msg_id} blocked by its subject.")
         return True, 0
 
     try:
         full_msg = service.users().messages().get(userId="me", id=msg_id, format="full").execute()
     except Exception as body_err:
-        logger.warning(f"Skipping body fetch for {msg_id}: {body_err}")
+        logger.warning(f"Skipping body fetch for {msg_id}: {type(body_err).__name__}")
         return True, 0
 
     body_text = extract_email_body(full_msg.get("payload", {}))
@@ -276,30 +276,28 @@ def _process_message(service, msg_id: str) -> tuple[bool, int]:
 
     _, created = reconcile_bank_transaction(txn_data, safe_body_text, msg_id)
     if created:
-        logger.info(
-            f"Bank sync: {txn_data.get('type')} ₹{txn_data.get('amount')} "
-            f"via {txn_data.get('channel')} — {txn_data.get('merchant')}"
-        )
+        logger.info(f"Bank sync: {txn_data.get('type')} via {txn_data.get('channel')}")
     return True, int(bool(created))
 
 
 def _process_card_message(service, msg_id: str, subject: str, card_key: str = card.IDFC) -> tuple[bool, int]:
-    """Card purchase alerts (and ICICI bill payments) go to the card's record, never the wallet.
+    """Card purchase alerts and bill payments go to the card's record, never the wallet.
     They are read with fixed patterns, so one that does not match is skipped rather than retried."""
     if not card.is_card_alert_subject(subject, card_key):
-        logger.info(f"Card email skipped by subject: {subject[:50]}...")
+        logger.info(f"Card email {msg_id} skipped by its subject.")
         return True, 0
     try:
         full_msg = service.users().messages().get(userId="me", id=msg_id, format="full").execute()
     except Exception as body_err:
-        logger.warning(f"Skipping body fetch for {msg_id}: {body_err}")
+        logger.warning(f"Skipping body fetch for {msg_id}: {type(body_err).__name__}")
         return True, 0
     received = datetime.fromtimestamp(int(full_msg["internalDate"]) / 1000, IST) if full_msg.get("internalDate") else None
     alert = card.parse_card_email(card_key, security.sanitize_body(extract_email_body(full_msg.get("payload", {}))), received)
     if alert is None:
         logger.warning(f"Card alert {msg_id} did not match the expected wording; skipped.")
         return True, 0
+    alert["message_id"] = msg_id
     created = card.record_card_alert(alert, card_key)
     if created:
-        logger.info(f"Card sync: {card_key} {alert['kind']} ₹{alert['amount']}")
+        logger.info(f"Card sync: {card_key} {alert['kind']}")
     return True, int(created)

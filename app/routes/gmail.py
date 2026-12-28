@@ -39,8 +39,8 @@ async def gmail_webhook(request: Request):
         return await run_in_threadpool(gmail_pipeline.process_history_update, history_id)
 
     except Exception as e:
-        logger.error(f"Gmail webhook error: {e}")
-        return {"status": "error", "detail": str(e)}
+        logger.error(f"Gmail webhook error: {type(e).__name__}")  # never the message: it can quote an email
+        return {"status": "error"}
 
 
 @router.post("/gmail-watch")

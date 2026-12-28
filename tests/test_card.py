@@ -8,7 +8,7 @@ import pytest
 
 from app import card, config, gmail_pipeline, state
 from app.config import IST
-from app.routes.selfmax import build_card_summary
+from app.routes.selfmax import build_card_summary, build_finance_summary
 
 SENDER = "noreply@cards.example.com"
 SUBJECT = "Debit Alert: Your EXAMPLE BANK Credit Card"
@@ -47,6 +47,7 @@ def test_unrecognised_wording_is_not_parsed(body):
     "subject,allowed",
     [
         (SUBJECT, True),
+        ("Payment received for EXAMPLE BANK Credit Card ending XX0000", True),
         ("Your EXAMPLE BANK Credit Card statement", False),
         ("OTP for your Credit Card debit alert", False),
         ("Your Fixed Deposit has been opened", False),
@@ -128,7 +129,7 @@ def test_payments_are_recorded_once_and_reported():
     record: dict = {}
     now = datetime(2026, 1, 6, tzinfo=IST)
     card.apply_card_alert(record, card.parse_icici_email(icici_purchase(), None), now)
-    payment = card.parse_icici_email(ICICI_PAYMENT, None)
+    payment = {**card.parse_icici_email(ICICI_PAYMENT, None), "message_id": "mail-1"}
     assert card.apply_card_alert(record, payment, now) is True
     assert card.apply_card_alert(record, payment, now) is False
     summary = build_card_summary(record, datetime(2026, 1, 6, 12, tzinfo=IST), card.ICICI)
@@ -241,5 +242,69 @@ def test_icici_emails_go_to_their_own_card(mailbox, fake_db, monkeypatch):
     icici = fake_db.store["cfo_state/card_icici"]
     assert (icici["available_limit"], icici["total_limit"], icici["available_limit_at"]) == (7340, 100000, "2026-01-05T20:15:00+05:30")
     assert icici["payments"][0]["amount"] == 2345.0
+    assert "payments" not in fake_db.store["cfo_state/card"]
     assert fake_db.store["cfo_state/card"]["available_limit"] == 7340  # the IDFC card, unchanged by ICICI mail
     assert fake_db.store["cfo_state/wallet"]["current_balance"] == 1000
+
+
+# --- Bill payments: which payment is which ---
+
+IDFC_PAYMENT = (
+    "Dear Example Name, Payment of Rs. 1,234.56 was received on your EXAMPLE Credit Card ending with XX0000 on 05 Jan 2026. "
+    "Do not share your Card Number, CVV/Security Code, PIN, OTP, Internet Banking User ID and Password with anyone."
+)
+PAYMENT_SUBJECT = "Payment received for EXAMPLE BANK Credit Card ending XX0000"
+NOW = datetime(2026, 1, 6, tzinfo=IST)
+
+
+def test_parses_an_idfc_bill_payment():
+    assert card.parse_card_email(card.IDFC, IDFC_PAYMENT) == {"kind": "payment", "amount": 1234.56, "paid_on": "2026-01-05"}
+
+
+def paid(message_id, amount=500.0, paid_on="2026-01-05"):
+    return {"kind": "payment", "amount": amount, "paid_on": paid_on, "message_id": message_id}
+
+
+def test_equal_payments_on_one_day_both_count_and_a_retry_does_not():
+    record: dict = {}
+    assert [card.apply_card_alert(record, paid(m), NOW) for m in ("mail-1", "mail-2", "mail-1")] == [True, True, False]
+    assert len(record["payments"]) == 2 and len({p["id"] for p in record["payments"]}) == 2
+
+
+def test_an_older_payment_keeps_its_id_when_its_email_is_read_again(fake_db):
+    old = {"id": card.legacy_payment_id("2026-01-05", 500.0), "paid_on": "2026-01-05", "amount": 500.0}
+    fake_db.store["cfo_state/card"] = {"payments": [dict(old)]}
+    assert card.record_card_alert(paid("mail-1")) is False
+    assert card.record_card_alert(paid("mail-1")) is False
+    (kept,) = fake_db.store["cfo_state/card"]["payments"]
+    assert kept["id"] == old["id"]
+    assert card.record_card_alert(paid("mail-2")) is True  # a second, separate payment
+    assert len(fake_db.store["cfo_state/card"]["payments"]) == 2
+
+
+def test_payments_are_sent_in_paise_even_when_the_limit_is_unknown():
+    record: dict = {}
+    card.apply_card_alert(record, paid("mail-1", 1234.56), NOW)
+    wallet = {"transactions": [], "current_balance": 0}
+    summary = build_finance_summary(wallet, NOW, {card.IDFC: record})
+    assert summary.cards == [] and summary.card is None
+    (sent,) = summary.card_payments["idfc"]
+    assert (sent.id, sent.paid_on, sent.amount_paise) == (record["payments"][0]["id"], "2026-01-05", 123456)
+
+
+def test_logs_hold_no_subjects_amounts_or_payees(mailbox, fake_db, monkeypatch, caplog):
+    monkeypatch.setattr(config, "BANK_ALERT_SENDER", "alerts@bank.example.com")
+    parsed = {"amount": 777, "type": "DEBIT", "merchant": "SECRET SHOP", "channel": "UPI", "txn_ref": "1"}
+    monkeypatch.setattr(gmail_pipeline.llm, "parse_bank_email", lambda body: parsed)
+    mailbox({
+        "m1": (SENDER, PAYMENT_SUBJECT, IDFC_PAYMENT),
+        "m2": (SENDER, "Statement for Secret Person", "x"),
+        "m3": ("alerts@bank.example.com", "Your OTP is Secret", "x"),
+        "m4": ("alerts@bank.example.com", "INR debited at Secret Shop", "debited"),
+    })
+    with caplog.at_level("INFO", logger="personal-cfo"):
+        assert gmail_pipeline.process_history_update("101")["processed"] == 2
+    assert fake_db.store["cfo_state/card"]["payments"][0]["amount"] == 1234.56
+    text = caplog.text.lower()
+    assert "card sync: idfc payment" in text
+    assert not any(private in text for private in ("secret", "1234", "777", "otp"))

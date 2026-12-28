@@ -180,3 +180,9 @@ class TestValidateCategory:
         with pytest.raises(HTTPException) as exc:
             validate_category("Gambling")
         assert exc.value.status_code == 400
+
+
+def test_incoming_upi_requires_review_and_never_learns_a_family_advance():
+    credit = {"action_taken": "BANK_CREDIT", "channel": "UPI", "funds_added": 500, "merchant": "Mother"}
+    assert classify_transaction(credit, {})["needs_review"]
+    assert sanitize_rule({"pattern": "Mother", "category": "Paid for Family"}) is None

@@ -77,7 +77,7 @@ The bank sends transaction alerts **and** OTPs from the same address, so a hard 
 | 2 | `app/security.py` | Subject gate: hard-blocks credential keywords, **default-denies** unknown subjects |
 | 3 | `app/security.py` | Body sanitizer: redacts OTP-shaped digits *before* any text reaches OpenRouter |
 
-Layers 2–3 are pure functions covered by adversarial tests (mixed "OTP for your UPI payment" subjects, credentials buried in transaction footers, etc.). Raw email bodies are never logged and never persisted — only the structured transaction survives.
+Layers 2–3 are pure functions covered by adversarial tests (mixed "OTP for your UPI payment" subjects, credentials buried in transaction footers, etc.). Raw email bodies are never logged and never persisted — only the structured transaction survives. Logs hold no subjects, amounts or payees.
 
 ### 2. Self-improving classification with a human in the loop
 
@@ -91,7 +91,14 @@ learned rules (user corrections, conf 0.98)
         → human review queue
 ```
 
-Correcting one transaction in the review UI **creates a learned rule** and retroactively reclassifies every similar pending transaction — the classifier gets permanently smarter with each correction.
+Edit a recent bank debit or credit from **Audit feed**, even after it leaves **Needs review**. In **Needs review**, one tap sorts a payment into a usual category and remembers a regular payee, which also updates similar pending entries. Every change can be undone from the message that follows it, as long as nothing it touched has changed since (`app/changes.py`, latest 10 changes). Family and investment movements are individual decisions.
+
+### Family payments
+
+- **Household** counts the full expense as yours. **Paid for Family** asks who will repay you and how much. A ₹1,000 debit with ₹700 due from Mother counts as ₹300 of household spending.
+- On her incoming credit choose **Reimbursement**, then select the original payment. Multiple partial credits can settle one payment. Each credit is matched in full to one payment. Reclassifying that credit unlinks it. The wallet balance already reflects both bank movements.
+- **Family Transfer** covers funds moved within the family. Use **Gift** for personal spending you do not expect back. Keep custody balances separately in SelfMax under **Activity → Family money**.
+- Open reimbursement records survive rotation of the recent wallet. SelfMax receives only the aggregate outstanding amount. Family names and payment links stay in Personal CFO.
 
 ### 3. Concurrency-safe state
 
@@ -112,12 +119,13 @@ personal-cfo/
 │   ├── security.py          # private access, OTP firewall (L2+L3), Pub/Sub OIDC
 │   ├── state.py             # transactional Firestore state + append-only ledger
 │   ├── normalization.py     # payee/VPA/identity normalization
+│   ├── changes.py           # undo for category changes
 │   ├── classification.py    # rule cascade + human-in-the-loop learning
 │   ├── agent.py             # CFO decision math (pure, unit-tested)
 │   ├── llm.py               # OpenRouter structured-output calls (lazy client)
 │   ├── gmail_pipeline.py    # Gmail history processing + reconciliation
 │   └── routes/              # public, cfo, gmail, selfmax endpoint groups
-├── tests/                   # 127 tests: adversarial OTP cases, cascade, state, API auth
+├── tests/                   # 186 tests: adversarial OTP cases, cascade, state, API auth
 ├── static/                  # vanilla JS dashboard (no build step)
 ├── scripts/gmail_auth.py    # one-time OAuth consent flow
 └── .github/workflows/ci.yml # ruff + pytest on every push/PR
@@ -127,7 +135,7 @@ personal-cfo/
 
 ```bash
 uv sync
-uv run pytest        # 127 tests
+uv run pytest        # 186 tests
 uv run ruff check .
 ```
 
@@ -147,7 +155,7 @@ All deployment-specific values are environment variables:
 | `SELFMAX_AUDIENCE` | for SELFMAX | ID-token audience for `/v1/selfmax/*` (e.g. `https://your-domain.com/v1/selfmax`) |
 | `SELFMAX_SERVICE_ACCOUNT` | for SELFMAX | The SELFMAX Cloud Run service account allowed to call `/v1/selfmax/*` |
 | `BANK_ALERT_SENDER` | | Bank alert address (default `alerts@axis.bank.in`) |
-| `CARD_ALERT_SENDER` | | Credit card alert address. Unset: card alerts are not read. Purchase alerts ("Debit Alert … Credit Card") are matched with a fixed pattern, no model, and kept in `cfo_state/card`, apart from the wallet balance |
+| `CARD_ALERT_SENDER` | | Credit card alert address. Unset: card alerts are not read. Purchase alerts ("Debit Alert … Credit Card") and bill payments ("Payment received …") are matched with a fixed pattern, no model, and kept in `cfo_state/card`, apart from the wallet balance |
 | `ICICI_CARD_ALERT_SENDER` | | ICICI credit card email address. Unset: not read. Purchase alerts and bill-payment emails are matched with fixed patterns, no model, and kept in `cfo_state/card_icici`. ICICI states the time without AM or PM, so it is read against when the email arrived |
 | `CFO_DEFAULT_BALANCE` | | Starting runway balance (default `5000`) |
 | `CFO_TARGET_DATE` | | Fixed runway end date (`YYYY-MM-DD`); defaults to a rolling 30-day horizon |
@@ -276,7 +284,8 @@ Settings → Action Button → Shortcut → done: press, speak, get a verdict an
 | `POST` | `/cfo-check` | private | Voice/text intent check → agent verdict |
 | `POST` | `/cfo-reset` | private | Reset runway (keeps learned rules) |
 | `GET` | `/transactions/review` | private | Ambiguous transactions awaiting classification |
-| `POST` | `/transactions/{id}/classify` | private | Correct a category; learns a rule and reclassifies siblings |
+| `POST` | `/transactions/{id}/classify` | private | Classify a payment, link a reimbursement or optionally remember a payee |
+| `POST` | `/transactions/changes/{id}/undo` | private | Undo a category change; 409 if anything it touched has changed since |
 | `GET/POST` | `/merchant-rules` | private | List / create classification rules |
 | `POST` | `/gmail-webhook` | OIDC | Pub/Sub push receiver (3-layer firewall) |
 | `POST` | `/gmail-watch` | private | Register/renew the Gmail watch |

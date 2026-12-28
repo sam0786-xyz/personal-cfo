@@ -11,6 +11,8 @@ from pydantic import BaseModel
 from app import card, config, security, state
 from app.config import IST
 from app.normalization import get_transaction_amount
+from app.reimbursements import remaining
+from app.reimbursements import spending as personal_spending
 
 router = APIRouter()
 
@@ -31,6 +33,12 @@ class CardSummary(BaseModel):
     last_payment_amount: int | None
 
 
+class CardPayment(BaseModel):
+    id: str  # stays the same for as long as the payment is kept
+    paid_on: str
+    amount_paise: int
+
+
 class DailyBalance(BaseModel):
     date: str  # YYYY-MM-DD, in IST
     balance: int  # the balance at the end of that day
@@ -43,10 +51,14 @@ class FinanceSummary(BaseModel):
     month: str  # YYYY-MM, in IST
     spending_by_category: dict[str, int]
     spending_complete: bool  # False if the wallet no longer holds every transaction from this month
+    personal_spending_by_category: dict[str, int]
+    income_received: int
+    reimbursements_due: int
     pending_review_count: int
     data_updated_at: str | None
     card: CardSummary | None = None  # the IDFC card; None until one of its alerts has been read. Kept for older SELFMAX versions
     cards: list[CardSummary] = []  # every card with an alert read
+    card_payments: dict[str, list[CardPayment]] = {}  # apart from cards, whose limit is required
     balance_history: list[DailyBalance] = []  # end-of-day balances, oldest first, for the last 30 days (today included)
 
 
@@ -78,6 +90,14 @@ def build_balance_history(wallet: dict, now: datetime, days: int = BALANCE_HISTO
     return history
 
 
+def build_card_payments(cards: dict[str, dict]) -> dict[str, list[CardPayment]]:
+    """Bill payments the banks emailed, by card, whether or not a purchase alert has given the card's limit."""
+    return {
+        key: [CardPayment(id=p["id"], paid_on=p["paid_on"], amount_paise=round(p["amount"] * 100)) for p in card_state["payments"]]
+        for key, card_state in cards.items() if card_state.get("payments")
+    }
+
+
 def build_card_summary(card_state: dict | None, now: datetime, key: str = card.IDFC) -> CardSummary | None:
     if not card_state or card_state.get("available_limit") is None:
         return None
@@ -97,14 +117,23 @@ def build_card_summary(card_state: dict | None, now: datetime, key: str = card.I
 
 
 def build_finance_summary(wallet: dict, now: datetime, cards: dict[str, dict] | None = None) -> FinanceSummary:
-    """Spending counts bank-synced debits only (the ground truth), not voice intents."""
+    """Personal bank spending. Card purchases are supplied separately in cards."""
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     transactions = wallet["transactions"]
 
     spending: dict[str, int] = {}
+    debits: dict[str, int] = {}
+    income = 0
     for txn in transactions:
-        if txn.get("action_taken") == "BANK_DEBIT" and datetime.fromisoformat(txn["timestamp"]) >= month_start:
-            spending[txn["category"]] = spending.get(txn["category"], 0) + get_transaction_amount(txn)
+        if txn.get("action_taken") not in {"BANK_DEBIT", "BANK_CREDIT"} or datetime.fromisoformat(txn["timestamp"]) < month_start:
+            continue
+        if txn.get("action_taken") == "BANK_CREDIT" and txn["category"] == "Income":
+            income += get_transaction_amount(txn)
+        if txn["action_taken"] == "BANK_DEBIT":
+            debits[txn["category"]] = debits.get(txn["category"], 0) + get_transaction_amount(txn)
+        if amount := personal_spending(txn):
+            category = "Household" if txn.get("expected_back") else txn["category"]
+            spending[category] = spending.get(category, 0) + amount
 
     # The wallet keeps only the newest MAX_WALLET_TRANSACTIONS (newest first). If it is
     # full, this month is complete only if the oldest kept entry predates the month.
@@ -118,11 +147,17 @@ def build_finance_summary(wallet: dict, now: datetime, cards: dict[str, dict] | 
         current_balance=wallet["current_balance"],
         days_left=config.days_until_target(),
         month=now.strftime("%Y-%m"),
-        spending_by_category=spending,
+        spending_by_category=debits,
+        personal_spending_by_category=spending,
         spending_complete=complete,
-        pending_review_count=sum(1 for t in transactions if t.get("needs_review") and t.get("action_taken") == "BANK_DEBIT"),
+        income_received=income,
+        reimbursements_due=sum(remaining(c) for c in wallet.get("reimbursements", {}).values()),
+        pending_review_count=sum(
+            1 for t in transactions if t.get("needs_review") and t.get("action_taken") in {"BANK_DEBIT", "BANK_CREDIT"}
+        ),
         data_updated_at=wallet.get("updated_at"),
         card=build_card_summary((cards or {}).get(card.IDFC), now),
+        card_payments=build_card_payments(cards or {}),
         cards=[summary for key, state_ in (cards or {}).items() if (summary := build_card_summary(state_, now, key))],
         balance_history=build_balance_history(wallet, now),
     )
