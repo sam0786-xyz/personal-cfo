@@ -230,7 +230,7 @@ Gmail Settings → Filters:
 #### 5. Deploy & activate
 
 ```bash
-gcloud run deploy personal-cfo --source . --region us-central1 --allow-unauthenticated --min-instances 1
+gcloud run deploy personal-cfo --source . --region us-central1 --allow-unauthenticated --min-instances 0
 curl -X POST https://your-domain.com/gmail-watch -H "Authorization: Bearer $CFO_ACCESS_TOKEN"
 ```
 
