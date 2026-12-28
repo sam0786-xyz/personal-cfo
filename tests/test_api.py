@@ -222,3 +222,52 @@ class TestReset:
         assert wallet["current_balance"] == config.DEFAULT_BALANCE
         assert wallet["transactions"] == []
         assert wallet["merchant_rules"][0]["pattern"] == "chaiwala@oksbi"
+
+
+def test_family_expense_and_partial_repayments(client, fake_db):
+    from datetime import datetime
+
+    from app.routes.selfmax import build_finance_summary
+
+    debit = review_transaction("debit")
+    credits = [
+        {**review_transaction(key), "action_taken": "BANK_CREDIT", "approved_amount": 0, "funds_added": n, "direction": "INBOUND"}
+        for key, n in [("first", 100), ("second", 150), ("third", 20)]
+    ]
+    seed_wallet(fake_db, transactions=[*credits, debit])
+
+    def correct(key, category, **fields):
+        return client.post(f"/transactions/{key}/classify", headers=AUTH_HEADERS, json={"category": category, **fields})
+
+    def wallet():
+        return client.get("/cfo-state", headers=AUTH_HEADERS).json()
+
+    def summary():
+        return build_finance_summary(wallet(), datetime.fromisoformat(debit["timestamp"]))
+
+    assert len(client.get("/transactions/review", headers=AUTH_HEADERS).json()["transactions"]) == 4
+    assert correct("debit", "Paid for Family", person="Mother", expected_back=250, always_apply=True).is_success
+    assert wallet()["merchant_rules"] == []
+    assert summary().personal_spending_by_category == {"Household": 90}
+    assert summary().reimbursements_due == 250
+    for _ in range(2):
+        assert correct("first", "Reimbursement", reimburses="debit").is_success
+        assert summary().reimbursements_due == 150
+    assert correct("second", "Reimbursement", reimburses="debit").is_success
+    assert correct("debit", "Food").status_code == 409
+    assert correct("third", "Reimbursement", reimburses="debit").status_code == 422
+    assert summary().reimbursements_due == summary().income_received == 0
+    assert summary().personal_spending_by_category == {"Household": 90}
+    assert wallet()["current_balance"] == 5000
+    assert correct("second", "Family Transfer").is_success
+    assert summary().reimbursements_due == 150
+    assert "Mother" not in summary().model_dump_json()
+
+
+def test_family_and_broker_transfers_do_not_change_personal_spend(client, fake_db):
+    seed_wallet(fake_db, transactions=[review_transaction("debit")])
+    for category in ["Family Transfer", "Own Transfer", "Investment", "Loan", "Credit Card Bill"]:
+        result = client.post("/transactions/debit/classify", headers=AUTH_HEADERS, json={"category": category})
+        assert result.is_success
+        entry = client.get("/cfo-state", headers=AUTH_HEADERS).json()["transactions"][0]
+        assert entry["personal_spend"] == 0

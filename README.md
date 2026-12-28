@@ -91,7 +91,14 @@ learned rules (user corrections, conf 0.98)
         → human review queue
 ```
 
-Correcting one transaction in the review UI **creates a learned rule** and retroactively reclassifies every similar pending transaction — the classifier gets permanently smarter with each correction.
+Edit a recent bank debit or credit from **Audit feed**, even after it leaves **Needs review**. **Remember this payee** applies only to eligible debits and can update similar pending entries. Family and investment movements are individual decisions.
+
+### Family payments
+
+- **Household** counts the full expense as yours. **Paid for Family** asks who will repay you and how much. A ₹1,000 debit with ₹700 due from Mother counts as ₹300 of household spending.
+- On her incoming credit choose **Reimbursement**, then select the original payment. Multiple partial credits can settle one payment. Each credit is matched in full to one payment. Reclassifying that credit unlinks it. The wallet balance already reflects both bank movements.
+- **Family Transfer** covers funds moved within the family. Use **Gift** for personal spending you do not expect back. Keep custody balances separately in SelfMax under **Activity → Family money**.
+- Open reimbursement records survive rotation of the recent wallet. SelfMax receives only the aggregate outstanding amount. Family names and payment links stay in Personal CFO.
 
 ### 3. Concurrency-safe state
 
@@ -276,7 +283,7 @@ Settings → Action Button → Shortcut → done: press, speak, get a verdict an
 | `POST` | `/cfo-check` | private | Voice/text intent check → agent verdict |
 | `POST` | `/cfo-reset` | private | Reset runway (keeps learned rules) |
 | `GET` | `/transactions/review` | private | Ambiguous transactions awaiting classification |
-| `POST` | `/transactions/{id}/classify` | private | Correct a category; learns a rule and reclassifies siblings |
+| `POST` | `/transactions/{id}/classify` | private | Classify a payment, link a reimbursement or optionally remember a payee |
 | `GET/POST` | `/merchant-rules` | private | List / create classification rules |
 | `POST` | `/gmail-webhook` | OIDC | Pub/Sub push receiver (3-layer firewall) |
 | `POST` | `/gmail-watch` | private | Register/renew the Gmail watch |

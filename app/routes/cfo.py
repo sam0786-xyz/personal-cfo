@@ -3,15 +3,17 @@
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import agent, config, llm, security, state
 from app.classification import (
+    CATEGORIES,
     reclassify_similar_transactions,
     sanitize_rule,
     upsert_merchant_rule,
     validate_category,
 )
+from app.reimbursements import ONE_OFF, reconcile, spending
 
 logger = logging.getLogger("personal-cfo")
 router = APIRouter()
@@ -30,7 +32,10 @@ class ExpenseRequest(BaseModel):
 class ClassificationCorrection(BaseModel):
     category: str
     subcategory: str = ""
-    always_apply: bool = True
+    always_apply: bool = False
+    person: str = Field(default="", max_length=50)
+    expected_back: int | None = Field(default=None, gt=0)
+    reimburses: str = ""
 
 
 class MerchantRuleRequest(BaseModel):
@@ -50,6 +55,9 @@ async def cfo_state(request: Request):
     current = state.load_state()
     return {
         **current,
+        "categories": sorted(CATEGORIES),
+        "one_off": sorted(ONE_OFF),
+        "transactions": [{**t, "personal_spend": spending(t)} for t in current["transactions"]],
         "days_left": config.days_until_target(),
         "target_date": config.target_date_iso(),
     }
@@ -94,6 +102,7 @@ async def cfo_reset(request: Request):
         s["current_balance"] = config.DEFAULT_BALANCE
         s["transactions"] = []
         s["owed_by"] = {}
+        s["reimbursements"] = {}
 
     new_state, _ = state.mutate_state(reset)
     return {
@@ -109,7 +118,7 @@ async def transactions_review(request: Request):
     current = state.load_state()
     transactions = [
         tx for tx in current.get("transactions", [])
-        if tx.get("needs_review") and tx.get("action_taken") == "BANK_DEBIT"
+        if tx.get("needs_review") and tx.get("action_taken") in {"BANK_DEBIT", "BANK_CREDIT"}
     ]
     return {"transactions": transactions}
 
@@ -128,16 +137,17 @@ async def classify_existing_transaction(transaction_id: str, correction: Classif
         if not target:
             raise HTTPException(status_code=404, detail="Transaction not found.")
 
+        reconcile(s, target, category, correction.person.strip(), correction.expected_back, correction.reimburses)
         target["category"] = category
         target["subcategory"] = correction.subcategory
         target["classification_confidence"] = 1.0
         target["classification_source"] = "manual"
         target["classification_reason"] = "Corrected in private review workflow."
-        target["needs_review"] = False
+        target["needs_review"] = category == "Unknown"
 
         rule = None
         reclassified = 0
-        if correction.always_apply:
+        if correction.always_apply and category not in ONE_OFF | {"Unknown"} and target["action_taken"] == "BANK_DEBIT":
             pattern = (
                 target.get("upi_vpa")
                 or target.get("payee_normalized")

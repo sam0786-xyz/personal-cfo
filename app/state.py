@@ -145,6 +145,7 @@ def normalize_state(state: dict | None) -> tuple[dict, bool]:
     normalized = {
         "current_balance": current_balance,
         "transactions": transactions,
+        "reimbursements": state.get("reimbursements") or {},
         "merchant_rules": merchant_rules,
         "owed_by": owed_by,
         "liquid_assets": liquid_state,
@@ -183,6 +184,12 @@ def mutate_state(mutator: Callable[[dict], Any]) -> tuple[dict, Any]:
         state, _ = normalize_state(state)
         new_entries = [t for t in state["transactions"] if t.get("id") not in before_ids]
         state["transactions"] = state["transactions"][: config.MAX_WALLET_TRANSACTIONS]
+        # Keep open advances beyond the rolling wallet, and closed ones while either side is editable.
+        recent = {t["id"] for t in state["transactions"]}
+        state["reimbursements"] = {
+            key: c for key, c in state["reimbursements"].items()
+            if key in recent or recent.intersection(c["payments"]) or sum(c["payments"].values()) < c["amount"]
+        }
         state["updated_at"] = datetime.now(IST).isoformat()
 
         txn.set(doc, state)

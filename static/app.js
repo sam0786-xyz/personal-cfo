@@ -35,23 +35,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const DEFAULT_BALANCE = 5000;
     const TARGET_DATE = new Date("2026-06-22T00:00:00");
     const TOKEN_KEY = "agent_cfo_access_token";
-    const CATEGORIES = [
-        "Food",
-        "Transport",
-        "Shopping",
-        "Household",
-        "Donation",
-        "Credit Card Bill",
-        "Subscriptions",
-        "Business/Tools",
-        "Travel",
-        "Healthcare",
-        "Income",
-        "Transfer",
-        "Refund",
-        "Fees/Charges",
-        "Unknown",
-    ];
+    const byId = (id) => document.getElementById(id);
+    let categories = [], oneOff = [], claims = {};
+    const isBank = (tx) => ["BANK_CREDIT", "BANK_DEBIT"].includes(tx.action_taken);
+    const due = (claim) => claim.amount - Object.values(claim.payments).reduce((a, b) => a + b, 0);
+    const search = byId("feedSearch");
+    const dialog = byId("classify");
+    const category = byId("editCategory");
+    let editing;
 
     let currentBalance = DEFAULT_BALANCE;
     let daysLeftFromServer = null;
@@ -95,6 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     const showPublic = async () => {
+        dialog.close();
         privateApp.hidden = true;
         publicShell.hidden = false;
         try {
@@ -177,7 +169,12 @@ document.addEventListener("DOMContentLoaded", () => {
         daysLeftTextEl.textContent = `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
         dailyBudgetEl.textContent = `₹${formatCurrency(Math.max(Math.round(currentBalance / daysLeft), 0))}`;
         totalBurnsCountEl.textContent = transactions.filter((t) => t.action_taken === "REJECT_INTENT").length;
-        const totalOwed = Object.values(owedByState).reduce((acc, val) => acc + Number(val || 0), 0);
+        const open = Object.entries(claims).filter(([, c]) => due(c) > 0);
+        byId("familyClaims").hidden = !open.length;
+        byId("familyClaims").innerHTML = "<strong>Family reimbursements</strong>" + open.map(([, c]) =>
+            `<span>${escapeHtml(c.person)} · ₹${formatCurrency(due(c))} left of ₹${formatCurrency(c.amount)} · ${shortDay(new Date(c.timestamp))}</span>`
+        ).join("") + "<span>Open the incoming payment in the audit feed and choose Reimbursement.</span>";
+        const totalOwed = open.reduce((sum, [, c]) => sum + due(c), 0) + Object.values(owedByState).reduce((acc, val) => acc + Number(val || 0), 0);
         totalOwedAmountEl.textContent = `₹${formatCurrency(totalOwed)}`;
         const entries = Object.entries(owedByState).filter(([, v]) => v > 0);
         owedBreakdownEl.innerHTML = entries
@@ -193,7 +190,7 @@ document.addEventListener("DOMContentLoaded", () => {
         all: () => true,
         out: (tx) => describe(tx).tone === "out",
         in: (tx) => describe(tx).tone === "in",
-        review: (tx) => Boolean(tx.needs_review),
+        review: (tx) => isBank(tx) && tx.needs_review,
     };
     const EMPTY = {
         all: "No transactions yet. Bank alerts appear here as they arrive.",
@@ -204,9 +201,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // The feed, grouped by day (newest first), each day headed by its money out and in.
     const renderLogs = () => {
-        const shown = transactions.filter(FILTERS[feedFilter]);
+        const query = search.value.trim().toLowerCase();
+        const shown = transactions.filter(FILTERS[feedFilter]).filter(tx =>
+            [describe(tx).name, tx.category, tx.approved_amount, tx.funds_added, claims[tx.id]?.person, claims[tx.reimburses]?.person]
+                .join(" ").toLowerCase().includes(query));
         if (shown.length === 0) {
-            logsFeed.innerHTML = `<p class="empty-copy">${EMPTY[feedFilter]}</p>`;
+            logsFeed.innerHTML = `<p class="empty-copy">${query ? "No matching entries." : EMPTY[feedFilter]}</p>`;
             feedPager.hidden = true;
             return;
         }
@@ -231,15 +231,16 @@ document.addEventListener("DOMContentLoaded", () => {
             const totals = [out ? `<span class="out">−₹${formatCurrency(out)}</span>` : "", inn ? `<span class="in">+₹${formatCurrency(inn)}</span>` : ""].join("");
             const rows = day.entries.map((tx) => {
                 const row = describe(tx);
-                const bank = tx.source === "GMAIL_SYNC";
+                const bank = isBank(tx);
+                const claim = claims[tx.id] || claims[tx.reimburses];
                 const ref = tx.txn_ref ? `ref …${String(tx.txn_ref).slice(-4)}` : "";
-                const meta = [timeOnly(tx.timestamp), bank && tx.category && tx.category !== "Unknown" ? tx.category : "", bank ? tx.channel : "", ref]
+                const meta = [timeOnly(tx.timestamp), bank && tx.category && tx.category !== "Unknown" ? tx.category : "", claim ? claim.person + (due(claim) ? " · ₹" + formatCurrency(due(claim)) + " left" : " · Settled") : "", bank ? tx.channel : "", ref]
                     .filter(Boolean)
                     .join(" · ");
                 const note = bank ? "" : tx.message;
                 return `
                     <div class="txn${tx.needs_review ? " review" : ""}">
-                        <span class="txn-name">${escapeHtml(row.name)}</span>
+                        ${bank ? `<button class="txn-name edit-tx" data-edit="${escapeHtml(tx.id)}">${escapeHtml(row.name)} <small>Edit</small></button>` : `<span class="txn-name">${escapeHtml(row.name)}</span>`}
                         <span class="txn-amount ${row.tone}">${escapeHtml(row.amount)}</span>
                         <span class="txn-meta">${escapeHtml(meta)}</span>
                         <span class="txn-after">₹${formatCurrency(tx.remaining_balance)}</span>
@@ -271,9 +272,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const renderClassification = () => {
         const categoryTotals = {};
         transactions.forEach((tx) => {
-            if (tx.action_taken !== "BANK_DEBIT") return;
-            const category = tx.category || "Unknown";
-            categoryTotals[category] = (categoryTotals[category] || 0) + Number(tx.approved_amount || 0);
+            if (!tx.personal_spend) return;
+            const category = tx.expected_back ? "Household" : tx.category || "Unknown";
+            categoryTotals[category] = (categoryTotals[category] || 0) + tx.personal_spend;
         });
         const totals = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1]);
         const largest = totals.length ? totals[0][1] : 0;
@@ -294,78 +295,86 @@ document.addEventListener("DOMContentLoaded", () => {
                     <span class="rule-meta">${escapeHtml(rule.category)} · ${Number(rule.usage_count || 0)} uses</span>
                 </div>
             `).join("")
-            : '<p class="empty-copy">None yet. Sorting a payment in Needs review teaches its payee.</p>';
+            : '<p class="empty-copy">None yet. Choose Remember this payee when editing a payment.</p>';
 
-        const reviewTx = transactions.filter((tx) => tx.needs_review && tx.action_taken === "BANK_DEBIT");
+        const reviewTx = transactions.filter(FILTERS.review);
         reviewCountEl.textContent = `${reviewTx.length} open`;
         reviewCountEl.toggleAttribute("data-zero", reviewTx.length === 0);
-        const usual = likelyCategories();
-        reviewListEl.innerHTML = reviewTx.length
-            ? reviewTx.map((tx) => renderReviewCard(tx, usual)).join("")
-            : '<p class="empty-copy">Nothing to sort. New payments the CFO is unsure about appear here.</p>';
+        reviewListEl.innerHTML = reviewTx.length ? reviewTx.map(tx => `
+            <button type="button" class="review-card" data-edit="${escapeHtml(tx.id)}">
+                <span class="review-merchant">${escapeHtml(payeeName(tx))}</span>
+                <span class="review-amount ${describe(tx).tone}">${describe(tx).amount}</span>
+                <span class="review-meta">${escapeHtml(formatTime(tx.timestamp))} · Choose category</span>
+            </button>`).join("") : '<p class="empty-copy">All caught up. You can still edit any bank entry in the audit feed.</p>';
     };
 
-    // The four categories you sort payments into most, for one-tap sorting; common ones until there is history.
-    const QUICK = 4;
-    const NOT_QUICK = new Set(["Unknown", "Income", "Refund", "Transfer"]);
-    const likelyCategories = () => {
-        const counts = {};
-        transactions.forEach((tx) => {
-            if (tx.action_taken !== "BANK_DEBIT" || tx.needs_review || !tx.category || NOT_QUICK.has(tx.category)) return;
-            counts[tx.category] = (counts[tx.category] || 0) + 1;
-        });
-        const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([category]) => category);
-        return [...new Set([...ranked, "Food", "Transport", "Shopping", "Household"])].slice(0, QUICK);
+    search.oninput = () => { feedPage = 0; renderLogs(); };
+    const updateFields = () => {
+        const value = category.value;
+        byId("advanceFields").hidden = byId("expected").disabled = value !== "Paid for Family";
+        byId("linkField").hidden = value !== "Reimbursement";
+        byId("ruleField").hidden = editing.action_taken === "BANK_CREDIT" || oneOff.includes(value) || value === "Unknown";
+        byId("share").textContent = "Your household spending · ₹" + formatCurrency(Math.max(0, editing.approved_amount - Number(byId("expected").value)));
+        byId("hint").textContent = ({
+            "Paid for Family": "You covered a household expense. Only your share counts as spending.",
+            "Family Transfer": "Money moved within the family. Excluded from income and spending.",
+            "Reimbursement": "Match this credit to a payment you covered. For a missing match, edit the original debit as Paid for Family first.",
+            "Gift": "A gift you give counts as spending. No repayment is expected.",
+            "Investment": "Broker deposits and proceeds stay separate from income and spending.",
+            "Household": "For your own household expenses. Choose Paid for Family if someone owes you a share.",
+        })[value] || "";
     };
-
-    const renderReviewCard = (tx, usual) => {
-        const selected = tx.category || "Unknown";
-        const guess = selected !== "Unknown" && CATEGORIES.includes(selected) ? [selected] : [];
-        const quick = [...new Set([...guess, ...usual])].slice(0, QUICK);
-        const options = CATEGORIES.map((category) => `<option value="${category}" ${category === selected ? "selected" : ""}>${category}</option>`).join("");
-        const meta = [formatTime(tx.timestamp), tx.upi_vpa || tx.upi_handle || tx.channel || "UPI", tx.txn_ref ? `ref …${String(tx.txn_ref).slice(-4)}` : ""]
-            .filter(Boolean)
-            .join(" · ");
-        return `
-            <div class="review-card" data-transaction-id="${escapeHtml(tx.id)}">
-                <div class="review-head">
-                    <span class="review-merchant">${escapeHtml(payeeName(tx))}</span>
-                    <span class="review-amount">₹${formatCurrency(tx.approved_amount)}</span>
-                </div>
-                <span class="review-meta">${escapeHtml(meta)}</span>
-                <div class="quick-picks" role="group" aria-label="Sort ${escapeHtml(payeeName(tx))} as">
-                    ${quick.map((category) => `<button class="filter quick" type="button" data-category="${escapeHtml(category)}">${escapeHtml(category)}</button>`).join("")}
-                </div>
-                <select aria-label="Other category for ${escapeHtml(payeeName(tx))}">${options}</select>
-                <button class="btn btn-primary review-save" type="button">Save</button>
-            </div>
-        `;
-    };
-
-    // A quick pick saves its own category; Save saves the select's.
-    reviewListEl.addEventListener("click", async (event) => {
-        const button = event.target.closest(".review-save, .quick");
+    category.onchange = updateFields;
+    byId("expected").oninput = updateFields;
+    byId("cancelEdit").onclick = () => dialog.close();
+    privateApp.addEventListener("click", event => {
+        const button = event.target.closest("[data-edit]");
         if (!button) return;
-        const card = button.closest(".review-card");
-        const transactionId = card.dataset.transactionId;
-        const category = button.dataset.category || card.querySelector("select").value;
-        const label = button.textContent;
-        card.querySelectorAll("button").forEach((b) => (b.disabled = true));
-        button.textContent = "Saving";
-        try {
-            const res = await apiFetch(`/transactions/${encodeURIComponent(transactionId)}/classify`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ category, subcategory: "", always_apply: true }),
-            });
-            if (!res.ok) throw new Error("Classification update failed");
-            await fetchState(false);
-        } catch (err) {
-            alert(err.message);
-            card.querySelectorAll("button").forEach((b) => (b.disabled = false));
-            button.textContent = label;
+        editing = transactions.find(t => t.id === button.dataset.edit);
+        const credit = editing.action_taken === "BANK_CREDIT";
+        const choices = credit ? ["Reimbursement", "Family Transfer", "Income", "Refund", "Investment", "Gift", "Loan", "Transfer", "Own Transfer", "Unknown"]
+            : [...new Set(["Paid for Family", "Family Transfer", "Household", ...categories.filter(c => !["Income", "Refund", "Reimbursement"].includes(c))])];
+        category.replaceChildren(...choices.map(c => new Option(c, c)));
+        category.value = choices.includes(editing.category) ? editing.category : "Unknown";
+        byId("editTitle").textContent = payeeName(editing) + " · " + describe(editing).amount;
+        byId("editError").textContent = "";
+        byId("learn").checked = false;
+        byId("person").value = claims[editing.id]?.person || "";
+        byId("expected").max = editing.approved_amount || 0;
+        byId("expected").value = editing.expected_back || editing.approved_amount || 0;
+        byId("link").replaceChildren(new Option("Select a payment", ""));
+        for (const [key, c] of Object.entries(claims)) {
+            const left = due(c) + (c.payments[editing.id] || 0);
+            if (left >= editing.funds_added && credit) {
+                byId("link").add(new Option(`${c.person} · ₹${formatCurrency(left)} · ${shortDay(new Date(c.timestamp))}`, key));
+            }
         }
+        byId("link").value = editing.reimburses || "";
+        updateFields();
+        dialog.showModal();
     });
+    byId("classifyForm").onsubmit = async event => {
+        event.preventDefault();
+        const button = event.submitter;
+        button.disabled = true;
+        try {
+            const res = await apiFetch(`/transactions/${encodeURIComponent(editing.id)}/classify`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    category: category.value, person: byId("person").value,
+                    expected_back: category.value === "Paid for Family" ? Number(byId("expected").value) : null,
+                    reimburses: byId("link").value, always_apply: !byId("ruleField").hidden && byId("learn").checked,
+                }),
+            });
+            if (!res.ok) {
+                const error = await res.json();
+                throw new Error(typeof error.detail === "string" ? error.detail : "Check the name and amount.");
+            }
+            dialog.close();
+            await fetchState();
+        } catch (err) { byId("editError").textContent = err.message; }
+        finally { button.disabled = false; }
+    };
 
     const drawCharts = () => {
         const daysLeft = daysLeftFromServer ?? getDaysRemaining();
@@ -408,6 +417,9 @@ document.addEventListener("DOMContentLoaded", () => {
             currentBalance = state.current_balance;
             daysLeftFromServer = Number.isFinite(state.days_left) ? state.days_left : null;
             transactions = state.transactions || [];
+            categories = state.categories;
+            oneOff = state.one_off;
+            claims = state.reimbursements || {};
             owedByState = state.owed_by || {};
             merchantRules = state.merchant_rules || [];
 

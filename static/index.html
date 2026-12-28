@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261208">
+    <link rel="stylesheet" href="style.css?v=20261228">
 </head>
 <body>
     <div id="publicShell" class="page public" hidden>
@@ -64,6 +64,7 @@
                     </div>
                 </dl>
                 <div id="owedBreakdown" class="owed"></div>
+                <div id="familyClaims" class="notice" hidden></div>
 
                 <div id="deadCapitalWidget" class="notice" style="display: none;">
                     <strong>Idle money</strong>
@@ -80,7 +81,7 @@
                     <h2>Needs review</h2>
                     <span id="reviewCount" class="pill count">0</span>
                 </div>
-                <p class="small muted">Payments the CFO could not sort. Pick a category once and it learns the payee.</p>
+                <p class="small muted">Check payments and credits. Family transfers and reimbursements apply once.</p>
                 <div id="reviewList" class="review-list"></div>
             </section>
 
@@ -111,7 +112,7 @@
             </section>
 
             <section class="card area-spend">
-                <h2>Category spend</h2>
+                <h2>Personal bank spending</h2>
                 <div id="categorySpend" class="category-list"></div>
             </section>
 
@@ -122,10 +123,11 @@
                 </div>
                 <div id="feedFilters" class="filters" role="group" aria-label="Show">
                     <button type="button" class="filter" data-filter="all" aria-pressed="true">All</button>
-                    <button type="button" class="filter" data-filter="out" aria-pressed="false">Spent</button>
+                    <button type="button" class="filter" data-filter="out" aria-pressed="false">Sent</button>
                     <button type="button" class="filter" data-filter="in" aria-pressed="false">Received</button>
                     <button type="button" class="filter" data-filter="review" aria-pressed="false">To review</button>
                 </div>
+                <input id="feedSearch" type="search" placeholder="Search payee, amount or category" aria-label="Search transactions">
                 <div id="logsFeed" class="ledger"></div>
                 <nav id="feedPager" class="pager" aria-label="Audit feed pages" hidden>
                     <button type="button" class="filter" data-page="newer">← Newer</button>
@@ -147,7 +149,23 @@
         </main>
     </div>
 
-    <script src="charts.js?v=20261208"></script>
-    <script src="app.js?v=20261208"></script>
+    <dialog id="classify">
+        <form id="classifyForm">
+            <div class="section-head"><h2 id="editTitle"></h2><button type="button" class="filter" id="cancelEdit">Close</button></div>
+            <label>Category<select id="editCategory"></select></label>
+            <div id="advanceFields" hidden>
+                <label>Who will pay you back?<input id="person" maxlength="50" placeholder="Mother"></label>
+                <label>Expected back ₹<input id="expected" type="number" min="1" step="1"></label>
+                <p class="small muted" id="share"></p>
+            </div>
+            <label id="linkField" hidden>Which payment was this for?<select id="link"></select></label>
+            <p id="hint" class="small muted"></p>
+            <label id="ruleField"><input type="checkbox" id="learn"> Remember this payee for similar payments</label>
+            <p id="editError" role="alert" class="negative"></p>
+            <button class="btn btn-primary" type="submit">Save transaction</button>
+        </form>
+    </dialog>
+    <script src="charts.js?v=20261228"></script>
+    <script src="app.js?v=20261228"></script>
 </body>
 </html>
