@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261228">
+    <link rel="stylesheet" href="style.css?v=20261229">
 </head>
 <body>
     <div id="publicShell" class="page public" hidden>
@@ -81,7 +81,7 @@
                     <h2>Needs review</h2>
                     <span id="reviewCount" class="pill count">0</span>
                 </div>
-                <p class="small muted">Check payments and credits. Family transfers and reimbursements apply once.</p>
+                <p class="small muted">One tap sorts an entry. Regular payees are remembered; family transfers, reimbursements and credits are not.</p>
                 <div id="reviewList" class="review-list"></div>
             </section>
 
@@ -149,6 +149,7 @@
         </main>
     </div>
 
+    <div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button id="undo" type="button" class="filter">Undo</button></div>
     <dialog id="classify">
         <form id="classifyForm">
             <div class="section-head"><h2 id="editTitle"></h2><button type="button" class="filter" id="cancelEdit">Close</button></div>
@@ -165,7 +166,7 @@
             <button class="btn btn-primary" type="submit">Save transaction</button>
         </form>
     </dialog>
-    <script src="charts.js?v=20261228"></script>
-    <script src="app.js?v=20261228"></script>
+    <script src="charts.js?v=20261229"></script>
+    <script src="app.js?v=20261229"></script>
 </body>
 </html>

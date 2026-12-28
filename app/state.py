@@ -147,6 +147,7 @@ def normalize_state(state: dict | None) -> tuple[dict, bool]:
         "transactions": transactions,
         "reimbursements": state.get("reimbursements") or {},
         "merchant_rules": merchant_rules,
+        "changes": state.get("changes") or [],
         "owed_by": owed_by,
         "liquid_assets": liquid_state,
         "liquid_metrics": {

@@ -110,9 +110,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const showPrivate = () => {
         publicShell.hidden = true;
         privateApp.hidden = false;
-        if (!refreshTimer) refreshTimer = setInterval(() => fetchState(true), 30000);
-        if (!syncTimer) syncTimer = setInterval(fetchBankSyncStatus, 60000);
+        // A hidden tab stops asking, so the service can go to sleep.
+        if (!refreshTimer) refreshTimer = setInterval(() => { if (!document.hidden) fetchState(true); }, 30000);
+        if (!syncTimer) syncTimer = setInterval(() => { if (!document.hidden) fetchBankSyncStatus(); }, 60000);
     };
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden || privateApp.hidden) return;
+        fetchState(true);
+        fetchBankSyncStatus();
+    });
 
     const authenticate = async (token) => {
         const cleanToken = String(token || "").trim();
@@ -295,18 +301,98 @@ document.addEventListener("DOMContentLoaded", () => {
                     <span class="rule-meta">${escapeHtml(rule.category)} · ${Number(rule.usage_count || 0)} uses</span>
                 </div>
             `).join("")
-            : '<p class="empty-copy">None yet. Choose Remember this payee when editing a payment.</p>';
+            : '<p class="empty-copy">None yet. Sorting a payment in Needs review remembers its payee.</p>';
 
         const reviewTx = transactions.filter(FILTERS.review);
         reviewCountEl.textContent = `${reviewTx.length} open`;
         reviewCountEl.toggleAttribute("data-zero", reviewTx.length === 0);
-        reviewListEl.innerHTML = reviewTx.length ? reviewTx.map(tx => `
-            <button type="button" class="review-card" data-edit="${escapeHtml(tx.id)}">
-                <span class="review-merchant">${escapeHtml(payeeName(tx))}</span>
-                <span class="review-amount ${describe(tx).tone}">${describe(tx).amount}</span>
-                <span class="review-meta">${escapeHtml(formatTime(tx.timestamp))} · Choose category</span>
-            </button>`).join("") : '<p class="empty-copy">All caught up. You can still edit any bank entry in the audit feed.</p>';
+        const usual = likelyCategories();
+        reviewListEl.innerHTML = reviewTx.length ? reviewTx.map((tx) => renderReviewCard(tx, usual)).join("") : '<p class="empty-copy">All caught up. You can still edit any bank entry in the audit feed.</p>';
     };
+
+    // The four categories you sort payments into most, for one-tap sorting; common ones until there is history.
+    const QUICK = 4;
+    const regular = (name) => name && !oneOff.includes(name) && !["Unknown", "Income", "Refund", "Transfer"].includes(name);
+    const likelyCategories = () => {
+        const counts = {};
+        transactions.forEach((tx) => {
+            if (tx.action_taken !== "BANK_DEBIT" || tx.needs_review || !regular(tx.category)) return;
+            counts[tx.category] = (counts[tx.category] || 0) + 1;
+        });
+        const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name]) => name);
+        return [...new Set([...ranked, "Food", "Transport", "Shopping", "Household"])].slice(0, QUICK);
+    };
+
+    const renderReviewCard = (tx, usual) => {
+        const credit = tx.action_taken === "BANK_CREDIT";
+        const quick = credit ? ["Income", "Family Transfer", "Refund"]
+            : [...new Set([...(regular(tx.category) ? [tx.category] : []), ...usual])].slice(0, QUICK);
+        const id = escapeHtml(tx.id);
+        const name = escapeHtml(payeeName(tx));
+        return `
+            <div class="review-card">
+                <div class="review-head">
+                    <span class="review-merchant">${name}</span>
+                    <span class="review-amount ${describe(tx).tone}">${describe(tx).amount}</span>
+                </div>
+                <span class="review-meta">${escapeHtml(formatTime(tx.timestamp))}</span>
+                <div class="quick-picks" role="group" aria-label="Sort ${name} as">
+                    ${quick.map((c) => `<button class="filter quick" type="button" data-sort="${id}" data-category="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}
+                    ${credit ? `<button class="filter quick" type="button" data-edit="${id}" data-choice="Reimbursement">Reimbursement…</button>` : ""}
+                    <button class="filter quick" type="button" data-edit="${id}">More…</button>
+                </div>
+            </div>
+        `;
+    };
+
+    // Saves a category, then offers to undo it. Throws the reason if it was refused.
+    const classify = async (id, body) => {
+        const res = await apiFetch(`/transactions/${encodeURIComponent(id)}/classify`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Check the name and amount.");
+        const more = result.reclassified ? ` · ${result.reclassified} more from this payee updated` : "";
+        showToast(`Sorted as ${body.category}${more}`, result.change_id);
+        await fetchState();
+    };
+
+    const toast = byId("toast");
+    let toastTimer = null;
+    const showToast = (text, changeId) => {
+        byId("toastText").textContent = text;
+        byId("undo").hidden = !changeId;
+        byId("undo").dataset.change = changeId || "";
+        toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.hidden = true; }, 20000);
+    };
+    byId("undo").onclick = async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            const res = await apiFetch(`/transactions/changes/${button.dataset.change}/undo`, { method: "POST" });
+            const result = await res.json().catch(() => ({}));
+            showToast(res.ok ? "Undone" : result.detail || "Could not undo.");
+            await fetchState();
+        } catch {
+            showToast("Could not undo. Check your connection.", button.dataset.change);
+        } finally { button.disabled = false; }
+    };
+
+    reviewListEl.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-sort]");
+        if (!button) return;
+        const buttons = button.closest(".review-card").querySelectorAll("button");
+        buttons.forEach((b) => { b.disabled = true; });
+        const { sort, category: choice } = button.dataset;
+        try {
+            await classify(sort, { category: choice, always_apply: regular(choice) }); // only regular payees are remembered
+        } catch (err) {
+            showToast(err.message);
+            buttons.forEach((b) => { b.disabled = false; });
+        }
+    });
 
     search.oninput = () => { feedPage = 0; renderLogs(); };
     const updateFields = () => {
@@ -335,10 +421,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const choices = credit ? ["Reimbursement", "Family Transfer", "Income", "Refund", "Investment", "Gift", "Loan", "Transfer", "Own Transfer", "Unknown"]
             : [...new Set(["Paid for Family", "Family Transfer", "Household", ...categories.filter(c => !["Income", "Refund", "Reimbursement"].includes(c))])];
         category.replaceChildren(...choices.map(c => new Option(c, c)));
-        category.value = choices.includes(editing.category) ? editing.category : "Unknown";
+        category.value = button.dataset.choice || (choices.includes(editing.category) ? editing.category : "Unknown");
         byId("editTitle").textContent = payeeName(editing) + " · " + describe(editing).amount;
         byId("editError").textContent = "";
-        byId("learn").checked = false;
+        byId("learn").checked = !credit && editing.needs_review;
         byId("person").value = claims[editing.id]?.person || "";
         byId("expected").max = editing.approved_amount || 0;
         byId("expected").value = editing.expected_back || editing.approved_amount || 0;
@@ -358,20 +444,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const button = event.submitter;
         button.disabled = true;
         try {
-            const res = await apiFetch(`/transactions/${encodeURIComponent(editing.id)}/classify`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    category: category.value, person: byId("person").value,
-                    expected_back: category.value === "Paid for Family" ? Number(byId("expected").value) : null,
-                    reimburses: byId("link").value, always_apply: !byId("ruleField").hidden && byId("learn").checked,
-                }),
+            await classify(editing.id, {
+                category: category.value, person: byId("person").value,
+                expected_back: category.value === "Paid for Family" ? Number(byId("expected").value) : null,
+                reimburses: byId("link").value, always_apply: !byId("ruleField").hidden && byId("learn").checked,
             });
-            if (!res.ok) {
-                const error = await res.json();
-                throw new Error(typeof error.detail === "string" ? error.detail : "Check the name and amount.");
-            }
             dialog.close();
-            await fetchState();
         } catch (err) { byId("editError").textContent = err.message; }
         finally { button.disabled = false; }
     };

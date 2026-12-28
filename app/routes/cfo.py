@@ -5,7 +5,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app import agent, config, llm, security, state
+from app import agent, changes, config, llm, security, state
 from app.classification import (
     CATEGORIES,
     reclassify_similar_transactions,
@@ -53,6 +53,7 @@ class BillingAlert(BaseModel):
 async def cfo_state(request: Request):
     security.require_private_access(request)
     current = state.load_state()
+    current.pop("changes")  # only for undo
     return {
         **current,
         "categories": sorted(CATEGORIES),
@@ -103,6 +104,7 @@ async def cfo_reset(request: Request):
         s["transactions"] = []
         s["owed_by"] = {}
         s["reimbursements"] = {}
+        s["changes"] = []
 
     new_state, _ = state.mutate_state(reset)
     return {
@@ -167,8 +169,15 @@ async def classify_existing_transaction(transaction_id: str, correction: Classif
                 reclassified = reclassify_similar_transactions(s, rule, skip_id=transaction_id)
         return {"transaction": target, "merchant_rule": rule, "reclassified": reclassified}
 
-    _, result = state.mutate_state(correct)
-    return {"status": "success", **result}
+    _, (result, change_id) = state.mutate_state(lambda s: changes.record(s, lambda: correct(s)))
+    return {"status": "success", "change_id": change_id, **result}
+
+
+@router.post("/transactions/changes/{change_id}/undo")
+async def undo_change(change_id: str, request: Request):
+    security.require_private_access(request)
+    state.mutate_state(lambda s: changes.undo(s, change_id))
+    return {"status": "success"}
 
 
 @router.get("/merchant-rules")

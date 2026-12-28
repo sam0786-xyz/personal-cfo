@@ -1049,7 +1049,24 @@ details[open] > summary {
 #editTitle, #familyClaims { overflow-wrap: anywhere; }
 #editError:empty, #hint:empty { display: none; }
 #feedSearch { margin-top: 12px; }
-button.review-card, .edit-tx { color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.edit-tx { color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .review-amount.in { color: var(--positive); }
 .edit-tx { border: 0; background: none; padding: 0; }
 .edit-tx small { color: var(--info); }
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    z-index: 20;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 10px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--card);
+}
+.toast[hidden] { display: none; }
