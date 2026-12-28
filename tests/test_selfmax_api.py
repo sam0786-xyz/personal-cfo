@@ -97,7 +97,7 @@ class TestAccess:
         assert set(body) == {
             "schema_version", "current_balance", "days_left", "month", "spending_by_category",
             "spending_complete", "pending_review_count", "data_updated_at", "card", "cards", "balance_history", "income_received",
-            "reimbursements_due", "personal_spending_by_category",
+            "reimbursements_due", "personal_spending_by_category", "card_payments",
         }
         assert body["card"] is None and body["cards"] == []  # no card alert read yet
         assert body["current_balance"] == 4200

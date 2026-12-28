@@ -33,6 +33,12 @@ class CardSummary(BaseModel):
     last_payment_amount: int | None
 
 
+class CardPayment(BaseModel):
+    id: str  # stays the same for as long as the payment is kept
+    paid_on: str
+    amount_paise: int
+
+
 class DailyBalance(BaseModel):
     date: str  # YYYY-MM-DD, in IST
     balance: int  # the balance at the end of that day
@@ -52,6 +58,7 @@ class FinanceSummary(BaseModel):
     data_updated_at: str | None
     card: CardSummary | None = None  # the IDFC card; None until one of its alerts has been read. Kept for older SELFMAX versions
     cards: list[CardSummary] = []  # every card with an alert read
+    card_payments: dict[str, list[CardPayment]] = {}  # apart from cards, whose limit is required
     balance_history: list[DailyBalance] = []  # end-of-day balances, oldest first, for the last 30 days (today included)
 
 
@@ -81,6 +88,14 @@ def build_balance_history(wallet: dict, now: datetime, days: int = BALANCE_HISTO
             balance = round(wallet["current_balance"])
         history.append(DailyBalance(date=day.isoformat(), balance=balance))
     return history
+
+
+def build_card_payments(cards: dict[str, dict]) -> dict[str, list[CardPayment]]:
+    """Bill payments the banks emailed, by card, whether or not a purchase alert has given the card's limit."""
+    return {
+        key: [CardPayment(id=p["id"], paid_on=p["paid_on"], amount_paise=round(p["amount"] * 100)) for p in card_state["payments"]]
+        for key, card_state in cards.items() if card_state.get("payments")
+    }
 
 
 def build_card_summary(card_state: dict | None, now: datetime, key: str = card.IDFC) -> CardSummary | None:
@@ -142,6 +157,7 @@ def build_finance_summary(wallet: dict, now: datetime, cards: dict[str, dict] | 
         ),
         data_updated_at=wallet.get("updated_at"),
         card=build_card_summary((cards or {}).get(card.IDFC), now),
+        card_payments=build_card_payments(cards or {}),
         cards=[summary for key, state_ in (cards or {}).items() if (summary := build_card_summary(state_, now, key))],
         balance_history=build_balance_history(wallet, now),
     )
